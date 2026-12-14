@@ -24,7 +24,12 @@ export function renderHeader() {
     if (G.game.supplyFactor > 1.08) h += '<span class="trend-badge">🚚 Wholesale ×' + G.game.supplyFactor.toFixed(2) + '</span>';
     return h;
   }
-  $('debtLabel').innerHTML = G.game.debt > 0 ? '🏦 Debt <strong>' + fmt$(G.game.debt) + '</strong> · interest ' + fmt$(G.game.debt * 0.09 / 365) + '/day' : '';
+  let status = '';
+  if (G.game.debt > 0) status += '🏦 Debt <strong>' + fmt$(G.game.debt) + '</strong> · interest ' + fmt$(G.game.debt * 0.09 / 365) + '/day ';
+  if (G.game.insuranceDaysLeft > 0) status += '· 🛡️ Insurance ' + G.game.insuranceDaysLeft + 'd ';
+  if (G.game.wageBoostDays > 0) status += '· 💼 Wage deal ' + G.game.wageBoostDays + 'd ';
+  if (G.game.strikeDaysLeft > 0) status += '· ✊ Strike ' + G.game.strikeDaysLeft + 'd ';
+  $('debtLabel').innerHTML = status;
   $('btnRepay').disabled = G.game.debt <= 0 || G.game.cash <= 0;
   $('btnLoan').disabled = G.game.debt >= 7500000;
 }
@@ -104,7 +109,11 @@ export function renderRivals() {
     .sort((a, b) => ((G.game.productStats[b.id] || {}).sold || 0) - ((G.game.productStats[a.id] || {}).sold || 0));
   const focus = mine[0];
   const fp = S.P[focus.id];
-  $('rivalsList').innerHTML = G.game.rivals.map(r => {
+  const ranks = S.companyRankings(G.game);
+  const myRank = ranks.findIndex(x => x.isPlayer) + 1;
+  const board = '<div class="richlist"><div class="richttl">🏆 Richest companies · you are #' + myRank + ' of ' + ranks.length + '</div>' +
+    ranks.map((x, i) => '<div class="richrow' + (x.isPlayer ? ' me' : '') + '"><span class="rk">' + (i + 1) + '</span><span class="rnm">' + x.emoji + ' ' + x.name + '</span><span class="rw">' + fmtCompact(x.worth) + '</span></div>').join('') + '</div>';
+  $('rivalsList').innerHTML = board + G.game.rivals.map(r => {
     const rp = r.products[focus.id];
     const mine2 = G.game.facilities.filter(f => f.kind === 'store' && f.productId === focus.id);
     const myPrice = mine2.length ? mine2[0].price : fp.refPrice;
@@ -164,8 +173,38 @@ export function renderStocks() {
   $('stocksList').innerHTML = h;
 }
 
+export function renderEventModal() {
+  const modal = $('eventModal');
+  if (!modal) return;
+  const ev = G.game.pendingEvent;
+  if (!ev) { modal.classList.add('hidden'); (modal as any).dataset.evKey = ''; return; }
+  const key = ev.id + ':' + ev.expiresDay;
+  if ((modal as any).dataset.evKey !== key) {
+    (modal as any).dataset.evKey = key;
+    $('evTitle').textContent = ev.title;
+    $('evText').textContent = ev.text + ' (auto-decides in ' + Math.max(0, ev.expiresDay - G.game.day) + ' days)';
+    const box = $('evOptions');
+    box.innerHTML = '';
+    ev.options.forEach((o: any) => {
+      const btn = document.createElement('button');
+      btn.className = 'btn evopt';
+      btn.innerHTML = '<strong>' + o.label + '</strong>' + (o.desc ? '<span class="evdesc">' + o.desc + '</span>' : '');
+      btn.addEventListener('click', () => {
+        const res = S.resolveEvent(G.game, o.id);
+        if (res && res.ok) { toast('✅ ' + o.label, 'good'); renderAll(); }
+        else toast('⚠️ ' + ((res && res.reason) || 'Cannot do that'), 'bad');
+      });
+      box.appendChild(btn);
+    });
+  } else {
+    const p = $('evText');
+    if (p) { const base = ev.text; p.textContent = base + ' (auto-decides in ' + Math.max(0, ev.expiresDay - G.game.day) + ' days)'; }
+  }
+  modal.classList.remove('hidden');
+}
+
 export function renderAll() {
-  renderHeader(); renderQuests(); renderBuild(); renderSelected(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList();
+  renderHeader(); renderQuests(); renderBuild(); renderSelected(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList(); renderEventModal();
 }
 
 export function initPanels() {

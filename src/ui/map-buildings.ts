@@ -1019,7 +1019,8 @@ export function drawPlayerLabel(ctx: any, f: Facility, now: number): void {
   let lbl = '⭐ ' + shortType + (f.productId ? ' · ' + S.P[f.productId].name : '');
   if (lbl.length > 17) lbl = lbl.slice(0, 16) + '…';
   let warn: string | null = null;
-  if (f.depleted) warn = '!';
+  if (f.offlineDays && f.offlineDays > 0) warn = '🛠';
+  else if (f.depleted) warn = '!';
   else if (f.kind === 'store' && G.game.day > 2 && (f.stockQty < 5 || f.stockoutDays >= 2)) warn = '⚠';
   else if (f.kind === 'factory' && f.lastProduced === 0 && G.game.day > 3) warn = '⚠';
   const lv = f.up.capacity + f.up.quality + f.up.advertising + f.up.automation;

@@ -11,13 +11,19 @@ export interface Facility {
   lastProduced: number; lastSold: number; lastProfit: number; lastBoughtMarket: number;
   lastRent: number; lastMediaRevenue: number; stockoutDays: number;
   lastQuality?: number; lastShare?: number; depleted?: boolean; _depletedNotified?: boolean;
+  offlineDays?: number; // >0 while under repair after a disaster
+}
+export interface EventOption { id: string; label: string; desc: string }
+export interface PendingEvent {
+  id: string; title: string; text: string; options: EventOption[]; defaultOption: string; expiresDay: number;
+  meta?: Record<string, any>;
 }
 export interface PoolSlot { qty: number; avgCost: number; quality: number; lastSource?: string }
 export interface NeutralPlot { x: number; y: number; cityId: number; kind: 'house' | 'shop' | 'office' | 'tower' }
 export interface OwnedPlot { cityId: number; x: number; y: number; price: number }
 export interface RivalProductStats { price: number; quality: number; brand: number; strength: number }
 export interface RivalFacility { id: string; kind: string; type: string; productId: string | null; x: number; y: number; cityId: number; builtDay: number }
-export interface Rival { id: string; name: string; personality: string; emoji: string; color: string; products: Record<string, RivalProductStats>; sharesOut: number; sharesOwned: number; takenOver: boolean; price: number; prevPrice: number; sentiment: number; facilities: RivalFacility[]; cash: number; specialty: string }
+export interface Rival { id: string; name: string; personality: string; emoji: string; color: string; products: Record<string, RivalProductStats>; sharesOut: number; sharesOwned: number; takenOver: boolean; price: number; prevPrice: number; sentiment: number; facilities: RivalFacility[]; cash: number; specialty: string; lastRetaliateDay?: number }
 export interface PlayerStock { sharesOut: number; ownedShares: number; price: number; prevPrice: number }
 export interface GameState {
   day: number; cash: number; debt: number; facilities: Facility[];
@@ -31,6 +37,8 @@ export interface GameState {
   productStats: Record<string, { sold: number; share: number }>;
   notices: { text: string; kind: string }[]; salePops: { facilityId: string; amount: number; units: number }[];
   milestonesDone: Record<string, boolean>; gameOver: boolean; won: boolean; _factorySeq?: number;
+  pendingEvent: PendingEvent | null; insuranceDaysLeft: number; lastInsuranceOfferDay: number;
+  wageBoostDays: number; strikeDaysLeft: number;
 }
 let uid = 1;
 function rivalProduct(p: Product): RivalProductStats {
@@ -82,6 +90,7 @@ export function createState(): GameState {
     gameOver: false, won: false,
     _factorySeq: uid,
     neutrals: [], ownedLand: [],
+    pendingEvent: null, insuranceDaysLeft: 0, lastInsuranceOfferDay: -9999, wageBoostDays: 0, strikeDaysLeft: 0,
   };
   seedNeutrals(state, 0);
   seedPlayerStartPlot(state);
@@ -343,6 +352,12 @@ export function ensurePhase2State(s: GameState): GameState {
     }
   });
   if (!s.neutrals) s.neutrals = [];
+  if (s.pendingEvent === undefined) s.pendingEvent = null;
+  if (typeof s.insuranceDaysLeft !== 'number' || !isFinite(s.insuranceDaysLeft)) s.insuranceDaysLeft = 0;
+  if (typeof s.lastInsuranceOfferDay !== 'number') s.lastInsuranceOfferDay = -9999;
+  if (typeof s.wageBoostDays !== 'number' || !isFinite(s.wageBoostDays)) s.wageBoostDays = 0;
+  if (typeof s.strikeDaysLeft !== 'number' || !isFinite(s.strikeDaysLeft)) s.strikeDaysLeft = 0;
+  if (s.pendingEvent && (!Array.isArray(s.pendingEvent.options) || !s.pendingEvent.options.length)) s.pendingEvent = null;
   if (!s.ownedLand) s.ownedLand = s.facilities.map(f => ({ cityId: f.cityId || 0, x: f.x, y: f.y, price: f.landPaid || 0 }));
   seedPlayerStartPlot(s);
   for (let cid = 0; cid < (s.citiesUnlocked || 1); cid++) {
@@ -353,3 +368,21 @@ export function ensurePhase2State(s: GameState): GameState {
   return s;
 }
 export function mediaBonus(s: GameState): number { return s.facilities.filter(f => f.kind === 'media').length; }
+
+/** Estimated corporate worth of a rival: cash + 85% of its mapped facilities' build cost. */
+export function rivalWorth(s: GameState, r: Rival): number {
+  if (r.takenOver) return 0;
+  let v = r.cash || 0;
+  (r.facilities || []).forEach(f => {
+    const opt = ALL_BUILD.find(o => o.kind === f.kind && o.product === f.productId);
+    v += opt ? opt.cost * 0.85 : 300000;
+  });
+  return Math.max(0, Math.round(v));
+}
+/** Rich list of the player and active rivals sorted by net worth. */
+export function companyRankings(s: GameState): { id: string; name: string; emoji: string; worth: number; isPlayer: boolean }[] {
+  const list = [{ id: 'player', name: 'You · CapCity Corp', emoji: '🏢', worth: netWorth(s), isPlayer: true }];
+  (s.rivals || []).forEach(r => { if (!r.takenOver) list.push({ id: r.id, name: r.name, emoji: r.emoji, worth: rivalWorth(s, r), isPlayer: false }); });
+  list.sort((a, b) => b.worth - a.worth);
+  return list;
+}

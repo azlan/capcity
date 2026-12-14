@@ -99,9 +99,18 @@ Unlock more cities from the tabs above the map:
 
 Factories/stores in non-HQ cities pay shipping on inter-city supplies; brands and demand are per-city. **Quick-start builds in whichever city you're viewing.**
 
-## Events
+## Events & decisions
 
-The news ticker drives strategy: demand trends (+45% for a product), booms/recessions, wholesale supply shocks (own production becomes gold), rival price wars, seasonal peaks (toys/cake before holidays, apparel in spring/autumn).
+The news ticker drives strategy: demand trends, booms/recessions, wholesale supply shocks, rival price wars, seasonal peaks (toys/cake before holidays, apparel in spring/autumn) and regulation shocks.
+
+**Decision events** open a popup with real trade-offs (auto-decides after 14 days if ignored):
+- **🛡️ Insurance renewal** — buy a 360-day fire/flood policy (~1.5% of building value). Insured disasters cost nothing and cause no downtime.
+- **🔥 Fire / 🌊 Flood** — pay ~22% of the building's value to repair immediately, or wait 10 days while that building is offline (halts production/sales).
+- **✊ Strike** — accept +12% upkeep for 90 days, or refuse and run factories/farms at 50% for 6 days.
+- **📦 Recall scandal** — pay to recall and protect the brand, or deny and lose awareness/loyalty.
+- **⭐ Celebrity endorsement** — $600K for +25 brand awareness and +5 loyalty on a product.
+
+Rivals now retaliate directly when you take ≥18% of their specialty product (price cuts, ad blitzes, or a competing store in your city), improve gradually, and the **Rivals** panel shows a ranked **Richest Companies** leaderboard.
 
 ## Saving
 

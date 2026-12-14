@@ -350,4 +350,97 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   console.log('20 daily variation OK (distinct ' + distinct + '/37 days, min $' + Math.min(...salesSeries).toLocaleString() + ', max $' + Math.max(...salesSeries).toLocaleString() + ')');
 }
 
+// 21. Event deck: insurance, disaster cover, repair/offline, strike, recall, endorsement, auto-expiry
+{
+  const s = S.createState(); s.cash = 50000000;
+  // insurance accept
+  s.pendingEvent = { id: 'insurance', title: 'test', text: 'test', options: [{ id: 'accept', label: 'a', desc: '' }, { id: 'decline', label: 'b', desc: '' }], defaultOption: 'decline', expiresDay: s.day + 14, meta: { premium: 500000 } };
+  const cash0 = s.cash;
+  assert(S.resolveEvent(s, 'accept').ok, 'insurance accept');
+  assert.strictEqual(s.insuranceDaysLeft, 360, 'policy active 360d');
+  assert.strictEqual(Math.round(cash0 - s.cash), 500000, 'premium deducted');
+  assert.strictEqual(s.pendingEvent, null, 'pending cleared');
+  // disaster while insured: no pending event, no cost, no downtime
+  const o = S.ALL_BUILD.findIndex(v => v.type === 'Bakery' && v.product === 'bread');
+  const fac = S.buildFacility(s, o, 2, 2, 0).facility;
+  const cash1 = s.cash;
+  s.pendingEvent = null;
+  assert.strictEqual(S.triggerDisaster(s), true);
+  assert.strictEqual(s.pendingEvent, null, 'insured disaster is auto-covered');
+  assert.strictEqual(s.cash, cash1, 'insured disaster costs nothing');
+  assert(!fac.offlineDays, 'insured disaster causes no downtime');
+  // disaster uninsured: pending repair; wait option takes facility offline 10 days and halts output
+  s.insuranceDaysLeft = 0; s.cash = 50000000;
+  s.pool.flour.qty = 2000;
+  S.triggerDisaster(s);
+  assert(s.pendingEvent && s.pendingEvent.id === 'repair', 'uninsured disaster needs decision');
+  const rf = s.facilities.find(v => v.id === s.pendingEvent.meta.facilityId);
+  assert(S.resolveEvent(s, 'wait').ok, 'wait option');
+  assert.strictEqual(rf.offlineDays, 10, 'offline 10 days');
+  S.simulateDay(s);
+  assert.strictEqual(rf.lastProduced, 0, 'offline facility produces nothing');
+  for (let i = 0; i < 10; i++) S.simulateDay(s);
+  // restore input and check it comes back online
+  s.pool.flour.qty = 2000; s.pendingEvent = null;
+  S.simulateDay(s);
+  assert(rf.lastProduced > 0, 'facility resumes after repairs: ' + rf.lastProduced);
+  // auto-expiry uses default option
+  const s2 = S.createState(); s2.cash = 50000000;
+  const f2 = S.buildFacility(s2, o, 2, 2, 0).facility;
+  s2.pendingEvent = { id: 'repair', title: 'x', text: 'x', options: [{ id: 'pay', label: 'p', desc: '' }, { id: 'wait', label: 'w', desc: '' }], defaultOption: 'wait', expiresDay: s2.day, meta: { facilityId: f2.id, cost: 100000 } };
+  S.simulateDay(s2);
+  assert.strictEqual(s2.pendingEvent, null, 'expired event auto-resolved');
+  assert(f2.offlineDays >= 9 && f2.offlineDays <= 10, 'default option applied on expiry (offline): ' + f2.offlineDays);
+  // strike / recall / endorsement effects
+  const s3 = S.createState(); s3.cash = 20000000;
+  s3.pendingEvent = { id: 'strike', title: 'x', text: 'x', options: [{ id: 'accept', label: 'a', desc: '' }, { id: 'refuse', label: 'r', desc: '' }], defaultOption: 'accept', expiresDay: s3.day + 14 };
+  S.resolveEvent(s3, 'accept'); assert.strictEqual(s3.wageBoostDays, 90, 'strike accepted -> 90d wage deal');
+  s3.brand.bread.awareness = 80; s3.brand.bread.loyalty = 60;
+  s3.pendingEvent = { id: 'recall', title: 'x', text: 'x', options: [{ id: 'recall', label: 'r', desc: '' }, { id: 'deny', label: 'd', desc: '' }], defaultOption: 'deny', expiresDay: s3.day + 14, meta: { productId: 'bread', cost: 300000 } };
+  S.resolveEvent(s3, 'deny');
+  assert(s3.brand.bread.awareness < 55 && s3.brand.bread.awareness > 45, 'deny cuts awareness ~35%: ' + s3.brand.bread.awareness);
+  assert(s3.brand.bread.loyalty < 37, 'deny cuts loyalty ~40%');
+  s3.brand.bread.awareness = 20;
+  s3.pendingEvent = { id: 'endorsement', title: 'x', text: 'x', options: [{ id: 'accept', label: 'a', desc: '' }, { id: 'decline', label: 'd', desc: '' }], defaultOption: 'decline', expiresDay: s3.day + 14, meta: { productId: 'bread', cost: 600000 } };
+  const c3 = s3.cash; S.resolveEvent(s3, 'accept');
+  assert.strictEqual(s3.brand.bread.awareness, 45, 'endorsement adds +25 awareness');
+  assert.strictEqual(Math.round(c3 - s3.cash), 600000, 'endorsement costs $600k');
+  console.log('21 event deck & insurance OK');
+}
+
+// 22. Rival retaliation and rich-list rankings
+{
+  const s = S.createState(); s.cash = 80000000;
+  const occ = () => new Set([...s.facilities, ...s.rivals.flatMap(r => r.facilities || [])].map(f => f.x + ',' + f.y + ',' + (f.cityId || 0)));
+  const buildStore = pid => {
+    const o = S.ALL_BUILD.findIndex(v => v.type === 'Store' && v.product === pid);
+    const taken = occ();
+    for (let y = 0; y < S.MAP_H; y++) for (let x = 0; x < 24; x++) if (!taken.has(x + ',' + y + ',0')) { const r = S.buildFacility(s, o, x, y, 0); if (r.ok) return r.facility; }
+    return null;
+  };
+  while (s.day < 6) S.simulateDay(s);
+  const prodByRival = s.rivals.map(r => S.INDUSTRIES[r.specialty].products[0]);
+  prodByRival.forEach(pid => { if (!s.facilities.some(f => f.kind === 'store' && f.productId === pid)) buildStore(pid); });
+  prodByRival.forEach(pid => { s.productStats[pid] = { sold: 5000, share: 35 }; });
+  s.rivals.forEach(r => { r.lastRetaliateDay = -999; });
+  const before = s.rivals.map((r, i) => ({ price: r.products[prodByRival[i]].price, brand: r.products[prodByRival[i]].brand, count: r.facilities.length }));
+  s.pendingEvent = null;
+  S.simulateDay(s); // day 7 -> weekly tick
+  assert.strictEqual(s.day % 7, 0, 'hit weekly tick');
+  let reacted = 0;
+  s.rivals.forEach((r, i) => {
+    const rp = r.products[prodByRival[i]];
+    const b = before[i];
+    if (rp.price < b.price * 0.999 || rp.brand > b.brand + 5 || r.facilities.length > b.count) reacted++;
+  });
+  assert(reacted >= 2, 'rivals retaliated against player share: ' + reacted + '/3');
+  // rankings
+  const ranks = S.companyRankings(s);
+  assert.strictEqual(ranks.filter(x => !x.isPlayer).length, 3, 'three active rivals on rich list');
+  assert(ranks[0].worth >= ranks[1].worth && ranks[1].worth >= ranks[2].worth && ranks[2].worth >= ranks[3].worth, 'rich list sorted');
+  const me = ranks.find(x => x.isPlayer);
+  assert.strictEqual(Math.round(me.worth), Math.round(S.netWorth(s)), 'player worth matches net worth');
+  console.log('22 rival retaliation & rankings OK (' + reacted + '/3 retaliated)');
+}
+
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

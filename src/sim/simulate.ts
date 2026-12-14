@@ -2,7 +2,7 @@ import { PRODUCTS, P, ALL_BUILD, CITIES, WIN_NET_WORTH, LOAN_RATE, INDUSTRIES } 
 import { trafficAt, cityOf } from './geo.js';
 import { ensurePhase2State, facilityValue, netWorth, supportBonus, mediaBonus, capacityOf, qualityOf, seasonFactorFor, monthName, addToPool, takeFromPool, seedRivalFacility, PRIMARY_FOR } from './state.js';
 import { updateStocks } from './stocks.js';
-import type { GameState } from './state.js';
+import type { GameState, PendingEvent } from './state.js';
 
 // ---------- Daily simulation ----------
 function supplyFactorFor(s: GameState, productId: string): number {
@@ -54,10 +54,14 @@ export function simulateDay(s: GameState): void {
     }
   });
 
+  // ---- 0c. Unresolved decisions expire and take their default option ----
+  if (s.pendingEvent && s.day >= s.pendingEvent.expiresDay) resolveEvent(s, s.pendingEvent.defaultOption);
+
   // ---- 1. Primary production ----
   s.facilities.filter(f => f.kind === 'primary').forEach(f => {
+    if (f.offlineDays && f.offlineDays > 0) { f.lastProduced = 0; return; } // offline for repairs
     const cap = capacityOf(s, f);
-    let qty = cap * seasonFactorFor(f.productId!, s.day) * (1 + 0.06 * f.up.automation) * dailyJitter(0.07); // weather / yield variation
+    let qty = cap * seasonFactorFor(f.productId!, s.day) * (1 + 0.06 * f.up.automation) * dailyJitter(0.07) * (s.strikeDaysLeft > 0 ? 0.5 : 1); // weather / yield variation + strike
     if (typeof f.reserve === 'number' && isFinite(f.reserve)) {
       qty = Math.min(qty, f.reserve);
       f.reserve -= qty;
@@ -77,8 +81,9 @@ export function simulateDay(s: GameState): void {
 
   // ---- 2. Factories ----
   s.facilities.filter(f => f.kind === 'factory').forEach(f => {
+    if (f.offlineDays && f.offlineDays > 0) { f.lastProduced = 0; return; } // offline for repairs
     const p = P[f.productId!];
-    const want = capacityOf(s, f) * dailyJitter(0.06); // daily run-rate (staffing, downtime, rush orders)
+    const want = capacityOf(s, f) * dailyJitter(0.06) * (s.strikeDaysLeft > 0 ? 0.5 : 1); // daily run-rate + strike
     // how much can we make from pool + (optionally) market?
     let limiting = want, inputCostTotal = 0, inputQualitySum = 0, inputQtySum = 0, bought = 0;
     Object.keys(p.recipe!.inputs).forEach(inp => {
@@ -124,7 +129,7 @@ export function simulateDay(s: GameState): void {
     if (f.stockoutDays >= 3) f.price = Math.min(ref * 1.6, f.price * 1.04);
     else if (f.lastSold < capacityOf(s, f) * 0.35 && f.stockQty > 100) f.price = Math.max(ref * 0.6, f.price * 0.98);
   });
-  s.facilities.filter(f => f.kind === 'store').forEach(f => {
+  s.facilities.filter(f => f.kind === 'store' && !(f.offlineDays && f.offlineDays > 0)).forEach(f => {
     const cap = capacityOf(s, f);
     const target = cap * 2.2; // ~2 days of stock at current capacity (no absolute ceiling: maxed stores must be able to sell >1500/day)
     let need = Math.max(0, target - f.stockQty);
@@ -180,7 +185,7 @@ export function simulateDay(s: GameState): void {
       });
       let playerWeight = 0;
       const storeWeights = stores.map(f => {
-        const w = weightOf(f.price, f.stockQuality, playerBrandAdj, p.elasticity, p.refPrice) * f.traffic * (f.stockQty > 0 ? 1 : 0);
+        const w = weightOf(f.price, f.stockQuality, playerBrandAdj, p.elasticity, p.refPrice) * f.traffic * (f.stockQty > 0 ? 1 : 0) * (f.offlineDays && f.offlineDays > 0 ? 0 : 1);
         playerWeight += w;
         return w;
       });
@@ -259,6 +264,7 @@ export function simulateDay(s: GameState): void {
     upkeep += u;
   });
   upkeep += supportBonus(s, 'R&D Lab') * 0; // already in upkeep
+  if (s.wageBoostDays > 0) upkeep *= 1.12; // strike settlement wage deal
   s.cash -= upkeep;
   if (s.debt > 0) {
     const interest = s.debt * LOAN_RATE / 365;
@@ -274,9 +280,10 @@ export function simulateDay(s: GameState): void {
   s.stats.unitsSold += s.facilities.reduce((a, f) => a + (f.lastSold || 0), 0);
   s.stats.bestDayProfit = Math.max(s.stats.bestDayProfit, Math.round(dayProfit));
 
-  // ---- 6. Rivals adapt (weekly-ish) ----
+  // ---- 6. Rivals adapt, retaliate and expand (weekly) ----
   if (s.day % 7 === 0) {
-    s.rivals.forEach(r => {
+    const weekIdx = Math.floor(s.day / 7);
+    s.rivals.forEach((r, ri) => {
       if (r.takenOver) return;
       PRODUCTS.filter(p => p.tier === 'finished').forEach(p => {
         const rp = r.products[p.id];
@@ -284,8 +291,40 @@ export function simulateDay(s: GameState): void {
         else if (r.personality === 'Innovator') { rp.quality = Math.min(95, rp.quality + Math.random() * 2); rp.price *= 1.01; }
         else { rp.brand = Math.min(100, rp.brand + 1.2); rp.price *= 1.005; } // monopolist brand machine
         rp.price = Math.max(p.refPrice * 0.55, Math.min(p.refPrice * 1.5, rp.price));
+        rp.quality = Math.min(96, rp.quality + 0.12); // slow general improvement over the decades
         if (Math.random() < 0.25) rp.brand = Math.min(100, rp.brand + 2);
       });
+
+      // Direct retaliation: the player is eating their specialty market
+      if (s.day - (r.lastRetaliateDay || 0) >= 14) {
+        const specList = (r.specialty && INDUSTRIES[r.specialty]) ? INDUSTRIES[r.specialty].products : [];
+        const threatened = specList.find(pid => {
+          const st = s.productStats[pid];
+          return st && st.share >= 18 && s.facilities.some(f => f.kind === 'store' && f.productId === pid);
+        });
+        if (threatened) {
+          r.lastRetaliateDay = s.day;
+          const rp = r.products[threatened];
+          const nm = P[threatened].name;
+          const roll = Math.random();
+          if (roll < 0.45) {
+            rp.price = Math.max(P[threatened].refPrice * 0.55, rp.price * 0.88);
+            s.notices.push({ text: '⚔️ ' + r.name + ' hit back: slashed ' + nm + ' prices to defend their home market.', kind: 'bad' });
+          } else if (roll < 0.75) {
+            rp.brand = Math.min(100, rp.brand + 9);
+            rp.quality = Math.min(96, rp.quality + 1.5);
+            s.notices.push({ text: '📣 ' + r.name + ' launched an ad blitz for ' + nm + ' to counter your gains.', kind: 'bad' });
+          } else {
+            const pStores = s.facilities.filter(f => f.kind === 'store' && f.productId === threatened);
+            const cid = pStores.length ? (pStores[0].cityId || 0) : 0;
+            if (cid < (s.citiesUnlocked || 1) && (r.cash || 0) >= 1500000 && (r.facilities || []).filter(f => (f.cityId || 0) === cid).length < 30) {
+              const opened = seedRivalFacility(s, r, cid, 'store', threatened);
+              if (opened) s.notices.push({ text: '🏪 ' + r.name + ' opened a ' + nm + ' store in ' + CITIES[cid].name + ' to fight you head-on.', kind: 'bad' });
+            }
+          }
+        }
+      }
+
       // Land race: weekly profit from mapped stores, then (every ~3 weeks) claim another plot.
       let income = 0;
       (r.facilities || []).forEach(f => {
@@ -293,8 +332,6 @@ export function simulateDay(s: GameState): void {
       });
       income -= (r.facilities || []).length * 750;
       r.cash = (r.cash || 0) + income * 7;
-      const weekIdx = Math.floor(s.day / 7);
-      const ri = s.rivals.indexOf(r);
       if ((weekIdx + ri) % 3 === 0) {
         const cid = (weekIdx + ri) % (s.citiesUnlocked || 1);
         const pattern: ('store' | 'factory' | 'primary')[] = ['store', 'factory', 'primary', 'store'];
@@ -307,13 +344,34 @@ export function simulateDay(s: GameState): void {
         const product = kind === 'primary' ? (PRIMARY_FOR[chosen] || chosen) : chosen;
         const opt = ALL_BUILD.find(o => o.kind === kind && o.product === product);
         const cityCount = (r.facilities || []).filter(f => (f.cityId || 0) === cid).length;
-        if (opt && cityCount < 30 && r.cash >= opt.cost * 1.3) seedRivalFacility(s, r, cid, kind, product); // per-city cap keeps the land race from saturating the map over years
+        if (opt && cityCount < 30 && r.cash >= opt.cost * 1.3) {
+          const added = seedRivalFacility(s, r, cid, kind, product); // per-city cap keeps the land race from saturating the map over years
+          if (added && kind === 'store') s.notices.push({ text: '🏗️ ' + r.name + ' opened a ' + P[product].name + ' store in ' + CITIES[cid].name + '.', kind: 'info' });
+        }
       }
     });
   }
 
-  // ---- 7. Random events ----
-  if (s.day > 12 && Math.random() < 0.035) triggerEvent(s);
+  // ---- 7. Random events & decision deck ----
+  if (s.day > 12 && !s.pendingEvent) {
+    if (s.day === 45 && s.facilities.length > 0 && s.insuranceDaysLeft <= 0 && (s.lastInsuranceOfferDay || -9999) < 0) tryInsuranceOffer(s);
+    else if (Math.random() < 0.028) { if (!tryDecisionEvent(s)) triggerEvent(s); }
+  }
+  if (s.day > 30 && !s.pendingEvent && s.facilities.length >= 2 && Math.random() < 0.005) triggerDisaster(s);
+
+  // ---- 7b. Timed statuses (insurance, wage deal, strike, offline repairs) ----
+  if (s.insuranceDaysLeft > 0) {
+    s.insuranceDaysLeft -= 1;
+    if (s.insuranceDaysLeft === 0) s.notices.push({ text: '🛡️ Your disaster insurance policy has expired — you are uninsured again.', kind: 'info' });
+  }
+  if (s.wageBoostDays > 0) s.wageBoostDays -= 1;
+  if (s.strikeDaysLeft > 0) s.strikeDaysLeft -= 1;
+  s.facilities.forEach(f => {
+    if (f.offlineDays && f.offlineDays > 0) {
+      f.offlineDays -= 1;
+      if (f.offlineDays === 0) s.notices.push({ text: '🛠️ Repairs complete: your ' + f.type + (f.productId ? ' · ' + P[f.productId].name : '') + ' is back online.', kind: 'good' });
+    }
+  });
 
   // ---- 8. Stocks, milestones / end conditions ----
   updateStocks(s);
@@ -353,11 +411,180 @@ function triggerEvent(s: GameState): void {
     if (!r) return;
     r.products[p.id].price *= 0.82;
     s.notices.push({ text: '⚔️ Price war! ' + r.name + ' slashed ' + p.name + ' prices. Your share may dip — respond or out-quality them.', kind: 'bad' });
+  } else if (roll < 0.93) {
+    const targets = ['cake', 'toys', 'furniture', 'apparel', 'electronics'];
+    const pid = targets[Math.floor(Math.random() * targets.length)];
+    s.trends[pid] = { factor: 0.80, daysLeft: 60 };
+    s.notices.push({ text: '🏛️ New regulation hits ' + P[pid].name + ': demand −20% for ~60 days.', kind: 'bad' });
   } else {
     const p = finished[Math.floor(Math.random() * finished.length)];
     s.trends[p.id] = { factor: 1.15, daysLeft: 20 };
     s.notices.push({ text: '📰 Local news: city loves ' + p.name + ' right now (+15%).', kind: 'good' });
   }
+}
+
+// ---------- Decision events, insurance & disasters ----------
+function schedulePendingEvent(s: GameState, ev: Omit<PendingEvent, 'expiresDay'>): void {
+  s.pendingEvent = { ...ev, expiresDay: s.day + 14 };
+  s.notices.push({ text: '❗ Decision needed: ' + ev.title + ' — choose in the popup.', kind: 'info' });
+}
+
+function tryInsuranceOffer(s: GameState): boolean {
+  const facValue = s.facilities.reduce((a, f) => a + facilityValue(f), 0);
+  if (s.insuranceDaysLeft > 0 || facValue < 500000 || s.day - (s.lastInsuranceOfferDay || -9999) < 120) return false;
+  const premium = Math.max(100000, Math.round((facValue * 0.015) / 10000) * 10000);
+  s.lastInsuranceOfferDay = s.day;
+  schedulePendingEvent(s, {
+    id: 'insurance', title: '🛡️ Disaster insurance renewal',
+    text: 'Cover all ' + s.facilities.length + ' of your buildings against fire and flood for 360 days for $' + premium.toLocaleString() + '. Insured disasters cost nothing and cause no downtime.',
+    options: [
+      { id: 'accept', label: 'Buy policy — $' + premium.toLocaleString(), desc: '360 days of cover' },
+      { id: 'decline', label: 'Not now', desc: 'You stay uninsured' },
+    ],
+    defaultOption: 'decline', meta: { premium },
+  });
+  return true;
+}
+
+function tryDecisionEvent(s: GameState): boolean {
+  if (tryInsuranceOffer(s)) return true;
+  const finished = PRODUCTS.filter(p => p.tier === 'finished');
+  const prodCount = s.facilities.filter(f => f.kind === 'factory' || f.kind === 'primary').length;
+  if (prodCount >= 3 && s.day > 50 && s.strikeDaysLeft <= 0 && s.wageBoostDays <= 0) {
+    schedulePendingEvent(s, {
+      id: 'strike', title: '✊ Workers demand a pay rise',
+      text: 'Factory and farm staff walked out: accept a 12% wage increase for 90 days, or refuse and production runs at half output for 6 days.',
+      options: [
+        { id: 'accept', label: 'Accept +12% wages (90 days)', desc: 'Upkeep +12% for 90 days' },
+        { id: 'refuse', label: 'Refuse — production halved 6 days', desc: 'Factories and farms run at 50%' },
+      ],
+      defaultOption: 'accept',
+    });
+    return true;
+  }
+  const recallable = finished.find(p => s.productStats[p.id] && s.productStats[p.id].sold > 500 && (s.brand[p.id]?.awareness || 0) > 35 && s.facilities.some(f => f.kind === 'store' && f.productId === p.id));
+  if (recallable && Math.random() < 0.6) {
+    const cost = 400000 + Math.round((s.brand[recallable.id].awareness * 20000) / 10000) * 10000;
+    schedulePendingEvent(s, {
+      id: 'recall', title: '📦 Quality scandal: ' + recallable.name,
+      text: 'A consumer watchdog claims a batch of your ' + recallable.name + ' is substandard. Recall it quietly for $' + cost.toLocaleString() + ', or deny it and risk the brand.',
+      options: [
+        { id: 'recall', label: 'Recall batch — $' + cost.toLocaleString(), desc: 'Reputation protected, loyalty +3' },
+        { id: 'deny', label: 'Deny allegations', desc: 'Brand awareness −35%, loyalty −40%' },
+      ],
+      defaultOption: 'deny', meta: { productId: recallable.id, cost },
+    });
+    return true;
+  }
+  const endorsed = finished.filter(p => s.facilities.some(f => f.kind === 'store' && f.productId === p.id));
+  if (endorsed.length && Math.random() < 0.5) {
+    const pid = endorsed[Math.floor(Math.random() * endorsed.length)].id;
+    const cost = 600000;
+    schedulePendingEvent(s, {
+      id: 'endorsement', title: '⭐ Celebrity endorsement offer',
+      text: 'A famous star will promote your ' + P[pid].name + ' for $' + cost.toLocaleString() + ' — +25 brand awareness and +5 loyalty.',
+      options: [
+        { id: 'accept', label: 'Sign deal — $' + cost.toLocaleString(), desc: '+25 awareness, +5 loyalty' },
+        { id: 'decline', label: 'Decline', desc: 'No cost' },
+      ],
+      defaultOption: 'decline', meta: { productId: pid, cost },
+    });
+    return true;
+  }
+  return false;
+}
+
+/** Fire or flood at one of the player's facilities. Insured = fully covered; otherwise the player chooses repair vs downtime. */
+export function triggerDisaster(s: GameState): boolean {
+  if (!s.facilities.length) return false;
+  const f = s.facilities[Math.floor(Math.random() * s.facilities.length)];
+  const cost = Math.max(100000, Math.round((facilityValue(f) * 0.22) / 10000) * 10000);
+  const label = f.type + (f.productId ? ' · ' + P[f.productId].name : '');
+  const kindWord = Math.random() < 0.5 ? '🔥 Fire' : '🌊 Flood';
+  if (s.insuranceDaysLeft > 0) {
+    s.notices.push({ text: kindWord + ' at your ' + label + '! 🛡️ Insurance covered $' + cost.toLocaleString() + ' in repairs — no cost, no downtime.', kind: 'good' });
+    return true;
+  }
+  schedulePendingEvent(s, {
+    id: 'repair', title: kindWord + ' at your ' + label,
+    text: 'Repairs cost $' + cost.toLocaleString() + '. Pay now to reopen today, or wait 10 days (building offline, no repair cost).',
+    options: [
+      { id: 'pay', label: 'Pay $' + cost.toLocaleString() + ' — repair now', desc: 'Back to full operation immediately' },
+      { id: 'wait', label: 'Wait 10 days (offline)', desc: 'No repair cost' },
+    ],
+    defaultOption: 'wait', meta: { facilityId: f.id, cost },
+  });
+  return true;
+}
+
+/** Apply the player's choice for the current pending decision event. */
+export function resolveEvent(s: GameState, optionId: string): { ok: boolean; reason?: string } {
+  ensurePhase2State(s);
+  const ev = s.pendingEvent;
+  if (!ev) return { ok: false, reason: 'No pending decision' };
+  const meta = ev.meta || {};
+  const opt = ev.options.find(o => o.id === optionId);
+  if (!opt) return { ok: false, reason: 'Unknown option' };
+  switch (ev.id) {
+    case 'insurance': {
+      if (optionId === 'accept') {
+        const premium = meta.premium || 0;
+        if (s.cash < premium) return { ok: false, reason: 'Not enough cash for the premium ($' + premium.toLocaleString() + ')' };
+        s.cash -= premium; s.insuranceDaysLeft = 360;
+        s.notices.push({ text: '🛡️ Insurance policy active for 360 days — fire and flood repairs are covered.', kind: 'good' });
+      } else {
+        s.notices.push({ text: '🛡️ Insurance offer declined — you stay uninsured.', kind: 'info' });
+      }
+      break;
+    }
+    case 'strike': {
+      if (optionId === 'accept') { s.wageBoostDays = 90; s.notices.push({ text: '✊ Strike settled: wages +12% for 90 days.', kind: 'bad' }); }
+      else { s.strikeDaysLeft = 6; s.notices.push({ text: '✊ Strike begins: factories and farms run at half output for 6 days.', kind: 'bad' }); }
+      break;
+    }
+    case 'recall': {
+      const pid = meta.productId;
+      if (optionId === 'recall') {
+        const cost = meta.cost || 0;
+        if (s.cash < cost) return { ok: false, reason: 'Not enough cash for the recall ($' + cost.toLocaleString() + ')' };
+        s.cash -= cost;
+        if (pid && s.brand[pid]) s.brand[pid].loyalty = Math.min(100, s.brand[pid].loyalty + 3);
+        s.notices.push({ text: '📦 ' + (pid ? P[pid].name : 'Product') + ' recalled — reputation protected.', kind: 'good' });
+      } else if (pid && s.brand[pid]) {
+        s.brand[pid].awareness = Math.max(4, s.brand[pid].awareness * 0.65);
+        s.brand[pid].loyalty = Math.max(0, s.brand[pid].loyalty * 0.6);
+        s.notices.push({ text: '📦 Allegations denied — but ' + P[pid].name + ' brand took a hit (awareness −35%, loyalty −40%).', kind: 'bad' });
+      }
+      break;
+    }
+    case 'endorsement': {
+      if (optionId === 'accept') {
+        const cost = meta.cost || 0;
+        if (s.cash < cost) return { ok: false, reason: 'Not enough cash ($' + cost.toLocaleString() + ')' };
+        const pid = meta.productId;
+        s.cash -= cost;
+        if (pid && s.brand[pid]) { s.brand[pid].awareness = Math.min(100, s.brand[pid].awareness + 25); s.brand[pid].loyalty = Math.min(100, s.brand[pid].loyalty + 5); }
+        s.notices.push({ text: '⭐ Endorsement deal signed for ' + (pid ? P[pid].name : 'your product') + ' — brand boosted!', kind: 'good' });
+      } else {
+        s.notices.push({ text: '⭐ Endorsement offer declined.', kind: 'info' });
+      }
+      break;
+    }
+    case 'repair': {
+      const f = s.facilities.find(v => v.id === meta.facilityId);
+      if (optionId === 'pay' && f) {
+        const cost = meta.cost || 0;
+        if (s.cash < cost) { f.offlineDays = 10; s.notices.push({ text: '🛠️ Could not afford repairs — ' + f.type + ' will be offline for 10 days.', kind: 'bad' }); }
+        else { s.cash -= cost; s.notices.push({ text: '🛠️ Repairs paid for ' + f.type + ' — fully operational.', kind: 'good' }); }
+      } else if (f) {
+        f.offlineDays = 10;
+        s.notices.push({ text: '🛠️ ' + f.type + ' offline for 10 days while awaiting repairs.', kind: 'bad' });
+      }
+      break;
+    }
+  }
+  s.pendingEvent = null;
+  return { ok: true };
 }
 
 function milestone(s: GameState, id: string, text: string, reward: number): void {

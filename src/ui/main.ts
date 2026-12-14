@@ -4,7 +4,7 @@ import { $, fmt$ } from './format.js';
 import { toast, addNews, processNotices } from './feedback.js';
 import { draw, cancelPlacing } from './map.js';
 import { project } from './iso.js';
-import { renderHeader, renderQuests, renderBuild, renderMarket, renderRivals, renderStocks, renderCityTabs, renderBuildingsList, renderAll, initPanels } from './panels.js';
+import { renderHeader, renderQuests, renderBuild, renderMarket, renderRivals, renderStocks, renderCityTabs, renderBuildingsList, renderEventModal, renderAll, initPanels } from './panels.js';
 import { renderSelected, isSliderHeld } from './panel-selected.js';
 
 const SPEEDS = [0, 650, 260, 110];
@@ -129,7 +129,7 @@ function tick() {
   if (G.pops.length > 40) G.pops = G.pops.slice(-40);
   processNotices();
   const dragging = isSliderHeld();
-  renderHeader(); renderQuests(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList();
+  renderHeader(); renderQuests(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList(); renderEventModal();
   if (!dragging) renderSelected(); else renderBuild();
   if (G.game.day % 10 === 0 && Date.now() - lastSaveAtMs >= 60000) saveGame(false); // autosave at most 1x/min real time (crash cover); F5/manual saves are immediate
   if (!G.endShown && G.game.won) {

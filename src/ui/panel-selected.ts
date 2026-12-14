@@ -62,6 +62,7 @@ export function renderSelected() {
   const prod: any = f.productId! ? P[f.productId!] : null;
   $('selTitle').textContent = f.type + (prod ? ' · ' + prod.name : '') + ' (' + S.cityOf(f).name + ' · ' + S.districtAt(f.x, f.y, f.cityId || 0) + ')';
   let h = '';
+  if (f.offlineDays && f.offlineDays > 0) h += '<div class="chain-box">🛠️ <strong>Offline — under repair!</strong> Back in ' + f.offlineDays + ' day' + (f.offlineDays > 1 ? 's' : '') + '. Nothing produced or sold meanwhile.</div>';
   if (f.depleted) h += '<div class="chain-box">' + ((f.productId! === 'iron' || f.productId! === 'copper' || f.productId! === 'crude') ? '⛏️' : '⚠️') + ' <strong>Depleted!</strong> This ' + f.type + ' has no ' + (prod ? prod.name : 'resources') + ' left. Sell it (button below) or keep buying ' + (prod ? prod.name : 'resources') + ' on the market.</div>';
   if (f.kind === 'store' && f.stockoutDays >= 2) h += '<div class="chain-box">⚠️ <strong>Stock-outs!</strong> Shelves empty ' + f.stockoutDays + ' days running. Build more production upstream or let it buy wholesale.</div>';
   if (f.kind === 'factory' && f.lastProduced === 0 && G.game.day > 3) h += '<div class="chain-box">⚠️ Made <strong>0 today</strong> — it is starved of inputs. Build the farm/mine upstream (or enable market buying).</div>';
