@@ -234,9 +234,21 @@ fires/earthquakes (phase 2, insurable). Events change numbers, never just flavou
 density as a location signal, buildings visibly upgrade with modules, subtle
 day/season tinting. Function over spectacle — the numbers are the show.
 
+## Land economy — competition for plots
+
+Inspired by *Capitalism II*: the city is not empty land. Most plots start occupied, the best-located land is expensive, and expansion is gated by wealth.
+
+- **Map:** 24×18 = 432 plots per city (4× the original 12×9). Foot-traffic formula is parametric in map size; the centre carries the premium.
+- **Neutral occupants:** at city creation (and on unlock/migration) most plots are seeded with neutral local buildings (houses/shops/offices/towers), density by district traffic (centre ~85% occupied, high street ~70%, residential ~50%, suburbs ~35%). They are background occupants: plots must be bought out to build.
+- **Land prices:** `landPrice = 1500 * 2.2^(traffic*3) * cityLandFactor` (Capital City ×1.0, Portside ×0.85, Hillcrest ×1.35), rounded to $100 — suburbs ~$5k, prime centre ~$100k. Building on an empty plot charges the land price on top of the building cost; clearing a neutral occupant costs **1.6× land price** (buyout premium) and removes it.
+- **Starting positions:** every company starts small and far out. The player begins owning one free quiet suburban plot (gold-outlined when empty); rivals begin with seeded facilities (flagship store/factory/primary + second store) bought with their entry budgets. Nobody starts in the centre.
+- **Owned land:** land paid for is recorded per facility (`landPaid`, included in resale/net-worth value). Selling a building leaves the plot **owned** (gold outline): rebuilding there costs no land price again. Rival-occupied and HQ plots can never be built on.
+- **Rival land race:** weekly, rivals earn income from their mapped stores and every ~3 weeks buy another plot (stores take the busiest free plots, factories mid-traffic, primaries quiet ones), mostly inside their industry specialty and sometimes contesting the player's best product. They also pay land/buyout costs and clear neutrals. Capped at 30 facilities per rival per city. Taking over a rival frees its plots.
+- **Demand link:** a rival's on-map stores contribute demand weight in that city/product on top of a 25% abstract baseline — holding prime plots therefore also defends market share.
+- **Migration:** older saves gain neutrals, a starting plot, per-facility `landPaid` backfill, and rival seeding on load (all via `ensurePhase2State`).
 ## 16. Scope plan
 
-**Implementation status:** MVP playable. Source is TypeScript under src/ (strict tsc -> dist/), rendered isometrically. **Phase 2 implemented:** electronics/oil-plastics/toys/autos chains, per-product research (Lv1-3), media ownership (daily ad income + brand halo), real estate (rent + appreciation), 3 cities with unlock costs/demand/shipping, stock market with buybacks/issues/dividends and 50% hostile takeovers. Phase 3 (disasters/insurance, scenario campaign) remains future work.
+**Implementation status:** MVP playable. Source is TypeScript under src/ (strict tsc -> dist/), rendered isometrically. **Phase 2 implemented:** electronics/oil-plastics/toys/autos chains, per-product research (Lv1-3), media ownership (daily ad income + brand halo), real estate (rent + appreciation), 3 cities with unlock costs/demand/shipping, stock market with buybacks/issues/dividends and 50% hostile takeovers. **Land competition implemented:** cities are 24x18 (432 plots, 4x the original land); most plots start occupied by neutral local buildings, prime centre land is expensive and must be bought out, every company starts with a cheap out-of-town plot, and rivals race the player for free/prime plots (see "Land economy" below). Phase 3 (disasters/insurance, scenario campaign) remains future work.
 
 **MVP / vertical slice:** 1 city · 3 product chains (~24 products) · farm, mine,
 factory, store, warehouse · procurement/production/sales modules · demand,

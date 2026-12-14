@@ -1,18 +1,20 @@
 import { PRODUCTS, P, ALL_BUILD, UPGRADES, RESERVABLE, INDUSTRIES } from './data.js';
-import { trafficAt, MAP_W, MAP_H } from './geo.js';
+import { trafficAt, MAP_W, MAP_H, landPrice, LAND_BUYOUT_MULT } from './geo.js';
 import type { Product } from './data.js';
 
 export interface FacilityUpgrades { capacity: number; quality: number; advertising: number; automation: number }
 export interface Facility {
   id: string; kind: string; type: string; productId: string | null; x: number; y: number; cityId: number;
   builtDay: number; ageDays: number; traffic: number; up: FacilityUpgrades; buyMarket: boolean;
-  price: number; stockQty: number; stockCost: number; stockQuality: number; reserve: number | null;
+  price: number; stockQty: number; stockCost: number; stockQuality: number; reserve: number | null; landPaid: number;
   producedTotal: number; soldTotal: number; profitTotal: number;
   lastProduced: number; lastSold: number; lastProfit: number; lastBoughtMarket: number;
   lastRent: number; lastMediaRevenue: number; stockoutDays: number;
   lastQuality?: number; lastShare?: number; depleted?: boolean; _depletedNotified?: boolean;
 }
 export interface PoolSlot { qty: number; avgCost: number; quality: number; lastSource?: string }
+export interface NeutralPlot { x: number; y: number; cityId: number; kind: 'house' | 'shop' | 'office' | 'tower' }
+export interface OwnedPlot { cityId: number; x: number; y: number; price: number }
 export interface RivalProductStats { price: number; quality: number; brand: number; strength: number }
 export interface RivalFacility { id: string; kind: string; type: string; productId: string | null; x: number; y: number; cityId: number; builtDay: number }
 export interface Rival { id: string; name: string; personality: string; emoji: string; color: string; products: Record<string, RivalProductStats>; sharesOut: number; sharesOwned: number; takenOver: boolean; price: number; prevPrice: number; sentiment: number; facilities: RivalFacility[]; cash: number; specialty: string }
@@ -21,6 +23,7 @@ export interface GameState {
   day: number; cash: number; debt: number; facilities: Facility[];
   pool: Record<string, PoolSlot>; brand: Record<string, { awareness: number; loyalty: number }>;
   rivals: Rival[]; tech: Record<string, number>; citiesUnlocked: number;
+  neutrals: NeutralPlot[]; ownedLand: OwnedPlot[];
   mediaRevenueTotal?: number; rentRevenueTotal?: number; playerStock: PlayerStock;
   macro: number; macroLabel: string; supplyFactor: number; supplyLabel: string; supplyByProduct: Record<string, number>;
   trends: Record<string, { factor: number; daysLeft: number }>;
@@ -62,7 +65,7 @@ export function createState(): GameState {
   PRODUCTS.forEach(p => { pool[p.id] = { qty: 0, avgCost: p.wholesale, quality: p.baseQuality }; });
   const brand = {};
   PRODUCTS.forEach(p => { brand[p.id] = { awareness: 12, loyalty: 30 }; });
-  return {
+  const state: GameState = {
     day: 1, cash: 750000, debt: 0,
     facilities: [], pool, brand,
     rivals,
@@ -78,7 +81,11 @@ export function createState(): GameState {
     milestonesDone: {},
     gameOver: false, won: false,
     _factorySeq: uid,
+    neutrals: [], ownedLand: [],
   };
+  seedNeutrals(state, 0);
+  seedPlayerStartPlot(state);
+  return state;
 }
 
 // ---------- Rival land competition ----------
@@ -112,13 +119,44 @@ function bestPlot(s: GameState, cityId: number, pref: 'busy' | 'quiet' | 'mid'):
   }
   return best;
 }
+export function seedNeutrals(s: GameState, cityId: number): void {
+  if (!s.neutrals) s.neutrals = [];
+  const occ = occupiedKeys(s, cityId);
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    if (occ.has(x + ',' + y)) continue;
+    const t = trafficAt(x, y, cityId);
+    const density = t > 1.25 ? 0.85 : t > 0.95 ? 0.7 : t > 0.75 ? 0.5 : 0.35;
+    if (hash01(x * 17 + y * 29 + cityId * 101) < density) {
+      const h = hash01(x * 7 + y * 13 + cityId);
+      s.neutrals.push({ x, y, cityId, kind: h < 0.45 ? 'house' : h < 0.78 ? 'shop' : h < 0.93 ? 'office' : 'tower' });
+    }
+  }
+}
+export function seedPlayerStartPlot(s: GameState): void {
+  if (!s.ownedLand) s.ownedLand = [];
+  if (s.ownedLand.length > 0) return;
+  const occ = occupiedKeys(s, 0);
+  const neu = new Set((s.neutrals || []).filter(n => n.cityId === 0).map(n => n.x + ',' + n.y));
+  let best: { x: number; y: number } | null = null, bestScore = Infinity;
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    if (occ.has(x + ',' + y) || neu.has(x + ',' + y)) continue;
+    const t = trafficAt(x, y, 0);
+    if (t > 0.75) continue;
+    const score = t + hash01(x * 31 + y * 17) * 0.05;
+    if (score < bestScore) { bestScore = score; best = { x, y }; }
+  }
+  if (best) s.ownedLand.push({ cityId: 0, x: best.x, y: best.y, price: 0 });
+}
 export function seedRivalFacility(s: GameState, rival: Rival, cityId: number, kind: 'store' | 'factory' | 'primary', productId: string): RivalFacility | null {
   const opt = ALL_BUILD.find(o => o.kind === kind && o.product === productId);
   if (!opt) return null;
-  if ((rival.cash || 0) < opt.cost) return null;
   const plot = bestPlot(s, cityId, kind === 'store' ? 'busy' : kind === 'factory' ? 'mid' : 'quiet');
   if (!plot) return null;
-  rival.cash -= opt.cost;
+  const neutralIdx = (s.neutrals || []).findIndex(n => (n.cityId || 0) === cityId && n.x === plot.x && n.y === plot.y);
+  const landCost = landPrice(plot.x, plot.y, cityId) * (neutralIdx >= 0 ? LAND_BUYOUT_MULT : 1);
+  if ((rival.cash || 0) < opt.cost + landCost) return null;
+  rival.cash -= opt.cost + landCost;
+  if (neutralIdx >= 0) s.neutrals.splice(neutralIdx, 1);
   if (!rival.facilities) rival.facilities = [];
   const rf: RivalFacility = { id: nextId(), kind, type: opt.type, productId, x: plot.x, y: plot.y, cityId, builtDay: s.day || 1 };
   rival.facilities.push(rf);
@@ -142,7 +180,7 @@ export function seedRivalCity(s: GameState, cityId: number): void {
 export function facilityValue(f: Facility): number {
   const opt = ALL_BUILD.find(o => o.type === f.type && o.product === f.productId!);
   if (!opt) return 0;
-  let v = opt.cost;
+  let v = opt.cost + (f.landPaid || 0);
   ['capacity', 'quality', 'advertising', 'automation'].forEach(k => {
     v += f.up[k] * UPGRADES[k].baseCost;
   });
@@ -284,6 +322,7 @@ export function ensurePhase2State(s: GameState): GameState {
     if (typeof f.stockCost !== 'number') f.stockCost = f.productId ? P[f.productId].wholesale : 0;
     if (typeof f.stockQuality !== 'number') f.stockQuality = 60;
     if (typeof f.price !== 'number') f.price = f.productId ? P[f.productId].refPrice : 0;
+    if (typeof f.landPaid !== 'number') f.landPaid = landPrice(f.x, f.y, f.cityId || 0);
     if (typeof f.traffic !== 'number') f.traffic = 1;
     // Reserve: null = infinite (JSON-safe; Infinity used to serialize to null and falsely deplete farms).
     if (f.productId && RESERVABLE[f.productId] !== undefined) {
@@ -293,7 +332,11 @@ export function ensurePhase2State(s: GameState): GameState {
       if (f.depleted) { f.depleted = false; f._depletedNotified = false; }
     }
   });
+  if (!s.neutrals) s.neutrals = [];
+  if (!s.ownedLand) s.ownedLand = s.facilities.map(f => ({ cityId: f.cityId || 0, x: f.x, y: f.y, price: f.landPaid || 0 }));
+  seedPlayerStartPlot(s);
   for (let cid = 0; cid < (s.citiesUnlocked || 1); cid++) {
+    if (!(s.neutrals || []).some(n => n.cityId === cid)) seedNeutrals(s, cid);
     const anyFac = (s.rivals || []).some(r => !r.takenOver && (r.facilities || []).some(f => (f.cityId || 0) === cid));
     if (!anyFac) seedRivalCity(s, cid);
   }

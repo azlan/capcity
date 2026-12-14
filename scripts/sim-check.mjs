@@ -269,4 +269,34 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   console.log('17 rival specialties OK (' + s.rivals.map(r => r.name + '=' + r.specialty).join(', ') + ')');
 }
 
+// 18. Land economy: prices, neutrals, buyouts, owned plots, migration
+{
+  const s = S.createState();
+  assert.strictEqual(S.MAP_W * S.MAP_H, 432, '4x land');
+  const neutrals0 = s.neutrals.filter(n => n.cityId === 0).length;
+  assert(neutrals0 > 150, 'most plots occupied at start: ' + neutrals0);
+  assert(S.landPrice(12, 9, 0) > S.landPrice(1, 1, 0) * 3, 'centre land >> suburb land (' + S.landPrice(12, 9, 0) + ' vs ' + S.landPrice(1, 1, 0) + ')');
+  assert.strictEqual(s.ownedLand.length, 1, 'player starts with one owned plot');
+  const startTraffic = S.trafficAt(s.ownedLand[0].x, s.ownedLand[0].y, 0);
+  assert(startTraffic <= 0.85, 'start plot is cheap/out-of-town (traffic ' + startTraffic.toFixed(2) + ')');
+  const so = s.ownedLand[0];
+  const cashBefore = s.cash;
+  const st = S.buildFacility(s, S.ALL_BUILD.findIndex(v => v.type === 'Store' && v.product === 'bread'), so.x, so.y, 0);
+  assert(st.ok, 'build on owned plot: ' + st.reason);
+  assert.strictEqual(Math.round(cashBefore - s.cash), 34000, 'owned plot build charges building only');
+  assert.strictEqual(st.facility.landPaid, 0);
+  S.sellFacility(s, st.facility.id);
+  assert(s.ownedLand.some(o => o.x === so.x && o.y === so.y), 'plot still owned after sell');
+  const neu = s.neutrals.find(n => n.cityId === 0);
+  const expectedLand = Math.round(S.landPrice(neu.x, neu.y, 0) * 1.6);
+  const cash2 = s.cash;
+  const fb = S.buildFacility(s, S.ALL_BUILD.findIndex(v => v.type === 'Farm' && v.product === 'wheat'), neu.x, neu.y, 0);
+  assert(fb.ok, 'buyout build: ' + fb.reason);
+  assert.strictEqual(Math.round(cash2 - s.cash), 24000 + expectedLand, 'buyout total = building + 1.6x land');
+  assert(!s.neutrals.includes(neu), 'neutral cleared');
+  const reloaded = JSON.parse(JSON.stringify(s)); S.ensurePhase2State(reloaded);
+  assert(reloaded.neutrals.length >= 100 && reloaded.ownedLand.length >= 0);
+  console.log('18 land economy OK (neutrals@start=' + neutrals0 + ', centre land $' + S.landPrice(12, 9, 0) + ')');
+}
+
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

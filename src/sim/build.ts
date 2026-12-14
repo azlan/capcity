@@ -1,5 +1,5 @@
 import { ALL_BUILD, UPGRADES, RESERVABLE, CITIES, P, LOAN_AMOUNT } from './data.js';
-import { trafficAt } from './geo.js';
+import { trafficAt, landPrice, LAND_BUYOUT_MULT } from './geo.js';
 import type { GameState, Facility } from './state.js';
 import { facilityValue, upgradeCost, addToPool, nextId, ensurePhase2State, seedRivalCity } from './state.js';
 
@@ -9,17 +9,23 @@ export function buildFacility(s: GameState, optIndex: number, x: number, y: numb
   cityId = cityId || 0;
   const opt = ALL_BUILD[optIndex];
   if (!opt) return { ok: false, reason: 'Unknown building' };
-  if (s.cash < opt.cost) return { ok: false, reason: 'Not enough cash ($' + opt.cost.toLocaleString() + ' needed)' };
+  const ownedIdx = (s.ownedLand || []).findIndex(o => (o.cityId || 0) === cityId && o.x === x && o.y === y);
+  const neutralIdx = (s.neutrals || []).findIndex(n => (n.cityId || 0) === cityId && n.x === x && n.y === y);
+  const landCost = ownedIdx >= 0 ? 0 : landPrice(x, y, cityId) * (neutralIdx >= 0 ? LAND_BUYOUT_MULT : 1);
+  const totalCost = opt.cost + landCost;
+  if (s.cash < totalCost) return { ok: false, reason: 'Not enough cash ($' + Math.round(totalCost).toLocaleString() + ' needed incl. $' + Math.round(landCost).toLocaleString() + ' land)' };
   if (s.facilities.some(f => f.x === x && f.y === y && (f.cityId || 0) === cityId) ||
       (s.rivals || []).some(r => (r.facilities || []).some(f => (f.cityId || 0) === cityId && f.x === x && f.y === y))) return { ok: false, reason: 'Plot occupied' };
   if (cityId >= (s.citiesUnlocked || 1)) return { ok: false, reason: 'City locked — unlock it from the city tabs first' };
-  s.cash -= opt.cost;
+  s.cash -= totalCost;
+  if (ownedIdx >= 0) s.ownedLand.splice(ownedIdx, 1);
+  if (neutralIdx >= 0) s.neutrals.splice(neutralIdx, 1);
   const f = {
     id: nextId(), kind: opt.kind, type: opt.type, productId: opt.product,
     x, y, cityId, builtDay: s.day, ageDays: 0, traffic: opt.kind === 'store' ? trafficAt(x, y, cityId) : 1,
     up: { capacity: 0, quality: 0, advertising: 0, automation: 0 },
     buyMarket: true,          // factories/stores may buy from wholesale market
-    price: opt.product ? P[opt.product].refPrice : 0,
+    price: opt.product ? P[opt.product].refPrice : 0, landPaid: landCost,
     stockQty: 0, stockCost: opt.product ? P[opt.product].wholesale : 0, stockQuality: 60,
     reserve: opt.product ? (RESERVABLE[opt.product] ?? null) : null,
     producedTotal: 0, soldTotal: 0, profitTotal: 0,
@@ -66,6 +72,8 @@ export function sellFacility(s: GameState, facilityId: string): ActionResult {
   const f = s.facilities[i];
   s.cash += Math.round(facilityValue(f) * 0.8);
   if (f.stockQty > 0) addToPool(s, f.productId!, f.stockQty, f.stockCost, f.stockQuality);
+  if (!s.ownedLand) s.ownedLand = [];
+  if (!s.ownedLand.some(o => (o.cityId || 0) === (f.cityId || 0) && o.x === f.x && o.y === f.y)) s.ownedLand.push({ cityId: f.cityId || 0, x: f.x, y: f.y, price: f.landPaid || 0 }); // land stays yours: rebuild here free
   s.facilities.splice(i, 1);
   return { ok: true };
 }

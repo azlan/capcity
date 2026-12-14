@@ -2,7 +2,7 @@ export interface Recipe { inputs: Record<string, number>; opCost: number }
 export interface Product { id: string; name: string; tier: 'raw' | 'intermediate' | 'finished'; wholesale: number; refPrice: number; demand: number; elasticity: number; baseQuality: number; recipe?: Recipe }
 export type BuildKind = 'primary' | 'factory' | 'store' | 'support' | 'media' | 'realestate';
 export interface BuildOption { kind: BuildKind; type: string; product: string | null; cost: number; upkeep: number; capacity: number; emoji: string; blurb: string; revenueBase?: number; rentPerDay?: number }
-export interface City { id: number; name: string; emoji: string; demand: number; marketFactor: number; shipRate: number; trafficScale: number; rivalFactor: number; unlockCost: number; blurb: string }
+export interface City { id: number; name: string; emoji: string; demand: number; marketFactor: number; shipRate: number; trafficScale: number; rivalFactor: number; unlockCost: number; landFactor: number; blurb: string }
 export const PRODUCTS: Product[] = [
   // Food chain
   { id: 'wheat',    name: 'Wheat',    tier: 'raw',          wholesale: 0.70, refPrice: 1.40, demand: 1400, elasticity: 0.5, baseQuality: 62 },
@@ -87,9 +87,9 @@ export const ALL_BUILD = BUILD_OPTIONS.concat(SUPPORT_OPTIONS, MEDIA_OPTIONS, RE
 
 // ---------- Cities (Phase 2) ----------
 export const CITIES: City[] = [
-  { id: 0, name: 'Capital City', emoji: '🌆', demand: 1.00, marketFactor: 1.00, shipRate: 0.00, trafficScale: 1.00, rivalFactor: 1.00, unlockCost: 0, blurb: 'Your home city. Full-strength rivals.' },
-  { id: 1, name: 'Portside', emoji: '⚓', demand: 0.90, marketFactor: 0.85, shipRate: 0.06, trafficScale: 0.95, rivalFactor: 0.65, unlockCost: 150000, blurb: 'Cheap imports (market -15%), weaker rivals, 6% shipping.' },
-  { id: 2, name: 'Hillcrest', emoji: '🌄', demand: 1.25, marketFactor: 1.10, shipRate: 0.12, trafficScale: 1.03, rivalFactor: 0.85, unlockCost: 300000, blurb: 'Rich shoppers (+25% demand), pricey imports, 12% shipping.' },
+  { id: 0, name: 'Capital City', emoji: '🌆', demand: 1.00, marketFactor: 1.00, shipRate: 0.00, trafficScale: 1.00, rivalFactor: 1.00, unlockCost: 0, landFactor: 1.0, blurb: 'Your home city. Full-strength rivals.' },
+  { id: 1, name: 'Portside', emoji: '⚓', demand: 0.90, marketFactor: 0.85, shipRate: 0.06, trafficScale: 0.95, rivalFactor: 0.65, unlockCost: 150000, landFactor: 0.85, blurb: 'Cheap imports (market -15%), weaker rivals, 6% shipping.' },
+  { id: 2, name: 'Hillcrest', emoji: '🌄', demand: 1.25, marketFactor: 1.10, shipRate: 0.12, trafficScale: 1.03, rivalFactor: 0.85, unlockCost: 300000, landFactor: 1.35, blurb: 'Rich shoppers (+25% demand), pricey imports, 12% shipping.' },
 ];
 export const RESERVABLE: Record<string, number> = { iron: 30000, copper: 22000, crude: 26000 };
 

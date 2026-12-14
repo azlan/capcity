@@ -24,3 +24,10 @@ export function districtAt(x: number, y: number, cityId?: number): string {
   return 'Residential';
 }
 export function cityOf(f: Facility) { return CITIES[f.cityId || 0] || CITIES[0]; }
+/** Land price by foot traffic: cheap suburbs (~$5k) to prime centre plots (~$100k). */
+export function landPrice(x: number, y: number, cityId = 0): number {
+  const c = CITIES[cityId] || CITIES[0];
+  const t = trafficAt(x, y, cityId);
+  return Math.round((1500 * Math.pow(2.2, t * 3) * c.landFactor) / 100) * 100;
+}
+export const LAND_BUYOUT_MULT = 1.6; // clearing an occupied plot costs 1.6x the land price

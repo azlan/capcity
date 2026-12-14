@@ -1,6 +1,6 @@
 /* Isometric building rendering: one painter per facility, drawn in grid order by map.ts. */
 import * as S from '../sim/index.js';
-import type { Facility, RivalFacility } from '../sim/index.js';
+import type { Facility, RivalFacility, NeutralPlot } from '../sim/index.js';
 import { G } from './app-state.js';
 import { PROD_EMOJI, KIND_COLOR } from './format.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
@@ -710,5 +710,42 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
   ctx.fillStyle = 'rgba(18,24,38,.78)';
   roundRect(fv.x - lw / 2, fv.y + 1, lw, 13, 6); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.fillText(lbl, fv.x, fv.y + 8);
+  ctx.restore();
+}
+
+/** Background local building occupying a plot (bought out when a company builds there). */
+export function drawNeutralBuilding(ctx: any, neu: NeutralPlot, now: number): void {
+  bindCtx(ctx);
+  const { x, y } = neu;
+  const c = project(x + 0.5, y + 0.5);
+  const fv = project(x + 1, y + 1);
+  const rs = fitScale() * getZoom();
+  const h = hash01(x * 7 + y * 13 + neu.cityId * 3);
+  ctx.save();
+  ctx.fillStyle = 'rgba(20,35,25,.22)';
+  ctx.beginPath(); ctx.ellipse(c.x + 3, fv.y - 3, 26, 7, 0, 0, 7); ctx.fill();
+  if (neu.kind === 'house') {
+    const bodies = ['#e8dcc8', '#d9c8a9', '#cfd8dc', '#e3cdb4'];
+    const roofs = ['#b0604c', '#7a8a9a', '#a37a4a', '#5d7a6a'];
+    const bi = Math.floor(h * 4) % 4;
+    const box = isoBox(ctx, x + 0.24, y + 0.26, x + 0.78, y + 0.78, 9, { top: roofs[bi], left: bodies[bi], right: shadeHex(bodies[bi], 0.85) });
+    pitchedRoof(ctx, box.top, 5 * rs, roofs[bi], shadeHex(roofs[bi], 0.85), bodies[bi]);
+    faceQuad(ctx, box.leftFace, 0.42, 0.6, 0, 0.4, '#7a4a2b');
+  } else if (neu.kind === 'shop') {
+    const accs = ['#d64545', '#2a9d8f', '#e8873a', '#7b5ea7'];
+    const acc = accs[Math.floor(h * 4) % 4];
+    const box = isoBox(ctx, x + 0.16, y + 0.22, x + 0.86, y + 0.86, 10, { top: acc, left: '#f2ead8', right: '#d8cbb2' });
+    faceQuad(ctx, box.rightFace, 0.06, 0.94, 0.8, 1.0, acc);
+    for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, i / 6, (i + 1) / 6, 0.52, 0.72, i % 2 ? '#ffffff' : acc);
+    faceQuad(ctx, box.leftFace, 0.2, 0.8, 0.08, 0.46, '#bfe3ff');
+  } else if (neu.kind === 'office') {
+    const box = isoBox(ctx, x + 0.22, y + 0.24, x + 0.8, y + 0.8, 20, { top: '#8fa3b8', left: '#b9c4d6', right: '#93a5ba' });
+    faceWindows(ctx, box.leftFace, 3, 3, x * 3 + y * 7);
+    faceWindows(ctx, box.rightFace, 3, 3, x * 11 + y * 5);
+  } else {
+    const box = isoBox(ctx, x + 0.3, y + 0.3, x + 0.72, y + 0.74, 30, { top: '#74808e', left: '#9aa5b5', right: '#7d8898' });
+    isoBox(ctx, x + 0.38, y + 0.38, x + 0.66, y + 0.68, 36, { top: '#8fa3b8', left: '#aeb9c9', right: '#93a5ba' });
+    faceWindows(ctx, box.leftFace, 2, 4, x * 5 + y * 3);
+  }
   ctx.restore();
 }

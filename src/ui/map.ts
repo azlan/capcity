@@ -6,7 +6,7 @@ import { $, fmt$, KIND_COLOR } from './format.js';
 import { toast } from './feedback.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
 import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan, setCanvasSize } from './iso.js';
-import { drawBuilding, drawRivalBuilding } from './map-buildings.js';
+import { drawBuilding, drawRivalBuilding, drawNeutralBuilding } from './map-buildings.js';
 import { renderAll, renderBuild } from './panels.js';
 import { renderSelected } from './panel-selected.js';
 
@@ -255,6 +255,9 @@ export function draw(now: number): void {
     polyFill(ctx, tileDiamond(x, y, 0.03), ctx.fillStyle as string);
   }
   const tone = seasonTone(G.game.day);
+  const neutralMap = new Map<string, any>();
+  (G.game.neutrals || []).forEach(n => { if ((n.cityId || 0) === G.currentCity) neutralMap.set(n.x + ',' + n.y, n); });
+  const ownedSet = new Set((G.game.ownedLand || []).filter(o => (o.cityId || 0) === G.currentCity).map(o => o.x + ',' + o.y));
   const rivalFacMap = new Map<string, { rf: any; rival: any }>();
   G.game.rivals.forEach(r => (r.facilities || []).forEach(f => { if ((f.cityId || 0) === G.currentCity) rivalFacMap.set(f.x + ',' + f.y, { rf: f, rival: r }); }));
   // painter order: back tiles (small x+y) first
@@ -263,8 +266,9 @@ export function draw(now: number): void {
       const y = sidx - x;
       const f = facilityAt(x, y);
       const rfEntry = rivalFacMap.get(x + ',' + y);
+      const neuEntry = neutralMap.get(x + ',' + y);
       if (G.currentCity === 1 && x === S.MAP_W - 1 && !f && !rfEntry) drawWater(x, y, now);
-      if (!f && !rfEntry && !isRivalTile(x, y)) {
+      if (!f && !rfEntry && !neuEntry && !isRivalTile(x, y)) {
         if (x >= S.MAP_W - 2 && hash01(x * 37 + y * 101) < 0.55 && !(G.currentCity === 1 && x === S.MAP_W - 1)) drawContainers(x, y);
         if (S.trafficAt(x, y, G.currentCity) > 1.12 && hash01(x * 91 + y * 57) < 0.22) drawParkingLot(x, y);
         if (x <= 3 && hash01(x * 91 + y * 57) < 0.5) {
@@ -276,6 +280,11 @@ export function draw(now: number): void {
       if (G.currentCity === 0 && !G.mineOnly) {
         const ri = RIVAL_TILES.findIndex(t => t.x === x && t.y === y);
         if (ri >= 0) drawRivalHQ(x, y, ri);
+      }
+      if (neuEntry && !f && !rfEntry) drawNeutralBuilding(ctx, neuEntry, now);
+      if (ownedSet.has(x + ',' + y) && !f && !rfEntry && !neuEntry) {
+        ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(255,210,63,.95)'; ctx.lineWidth = 2;
+        polyPath(ctx, tileDiamond(x, y, 0.08)); ctx.stroke(); ctx.restore();
       }
       if (rfEntry && !G.mineOnly) drawRivalBuilding(ctx, rfEntry.rf, rfEntry.rival.color, rfEntry.rival.emoji, rfEntry.rival.name, now);
       if (f) drawBuilding(ctx, f, now);
