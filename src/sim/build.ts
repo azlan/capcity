@@ -95,7 +95,7 @@ export function researchCost(s: GameState, productId: string): number {
   const lvl = (s.tech && s.tech[productId]) || 0;
   if (lvl >= RESEARCH_MAX) return Infinity;
   const p = P[productId];
-  return Math.round(18000 * Math.pow(2.2, lvl) * (0.7 + (p ? p.refPrice / 25 : 1)));
+  return Math.round(180000 * Math.pow(2.2, lvl) * (0.7 + (p ? p.refPrice / 250 : 1))); // rescaled economy: base + divisor both x10 (pacing preserved)
 }
 export function buyResearch(s: GameState, productId: string): ActionResult {
   ensurePhase2State(s);

@@ -303,4 +303,16 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   console.log('18 land economy OK (neutrals@start=' + neutrals0 + ', centre land $' + S.landPrice(12, 9, 0) + ')');
 }
 
+// 19. Research costs are on the rescaled economy (base 180k, ref divisor 250)
+{
+  const s = S.createState();
+  assert.strictEqual(S.researchCost(s, 'bread'), 153360, 'bread Lv1 research cost');
+  assert.strictEqual(S.researchCost(s, 'autos'), 802800, 'autos Lv1 research cost');
+  const cash0 = s.cash;
+  assert.strictEqual(S.buyResearch(s, 'bread').ok, true);
+  assert.strictEqual(Math.round(cash0 - s.cash), 153360, 'buyResearch deducts the quoted cost');
+  assert.strictEqual(S.researchCost(s, 'bread'), 337392, 'bread Lv2 research cost (x2.2)');
+  console.log('19 research costs OK (bread Lv1 $153,360 / Lv2 $337,392, autos Lv1 $802,800)');
+}
+
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');
