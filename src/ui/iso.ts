@@ -74,6 +74,15 @@ export function isoBox(ctx: any, gx0: number, gy0: number, gx1: number, gy1: num
   polyFill(ctx, leftFace, colors.left);
   polyFill(ctx, rightFace, colors.right);
   polyFill(ctx, top, colors.top);
+  // crisp rim + corner edge for readable silhouettes at any zoom
+  const edgeW = Math.max(0.8, 1.1 * fitScale() * zoom);
+  ctx.strokeStyle = 'rgba(15,28,45,.20)'; ctx.lineWidth = edgeW; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(top[0].x, top[0].y); ctx.lineTo(top[1].x, top[1].y); ctx.lineTo(top[2].x, top[2].y); ctx.lineTo(top[3].x, top[3].y); ctx.closePath(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(front.x, front.y); ctx.lineTo(up(front).x, up(front).y); ctx.stroke();
+  // faint top-face sheen (lighter strip along the back-left edge)
+  ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = edgeW;
+  ctx.beginPath(); ctx.moveTo(top[0].x, top[0].y); ctx.lineTo(top[3].x, top[3].y); ctx.lineTo(top[2].x, top[2].y); ctx.stroke();
   const topCenter = { x: (back.x + front.x) / 2, y: (back.y + front.y) / 2 - H };
   return { top, leftFace, rightFace, front, topCenter };
 }

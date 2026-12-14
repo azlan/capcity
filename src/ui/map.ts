@@ -6,7 +6,7 @@ import { $, fmt$, KIND_COLOR } from './format.js';
 import { toast } from './feedback.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
 import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan, setCanvasSize } from './iso.js';
-import { drawBuilding, drawRivalBuilding, drawNeutralBuilding, drawPlayerLabel, drawRivalLabel } from './map-buildings.js';
+import { drawBuilding, drawRivalBuilding, drawNeutralBuilding, drawPlayerLabel, drawRivalLabel, resetLabelRects } from './map-buildings.js';
 import { renderAll, renderBuild } from './panels.js';
 import { renderSelected } from './panel-selected.js';
 
@@ -46,12 +46,12 @@ export function isRivalTile(x: number, y: number): boolean {
   return G.currentCity === 0 && RIVAL_TILES.some(t => t.x === x && t.y === y);
 }
 function districtColor(x: number, y: number): string {
-  if (x >= 22) return '#c9d4e4';
-  if (x <= 1) return '#a9d69a';
+  if (x >= 22) return '#cbd7e4';             // port & industry: cool slate
+  if (x <= 1) return '#b2d49c';              // leafy suburbs: soft green
   const t = S.trafficAt(x, y, G.currentCity);
-  if (t > 1.25) return '#ffe3a3';
-  if (t > 0.95) return '#fbeecb';
-  return '#cde8bd';
+  if (t > 1.25) return '#f7e8c4';            // city centre: warm sandstone
+  if (t > 0.95) return '#f0ecd0';            // high street: pale cream
+  return '#d5e6c2';                          // residential: sage
 }
 
 // Irregular blocks over the logical plots (bands with staggered segment widths).
@@ -133,41 +133,52 @@ function drawRivalHQ(x: number, y: number, i: number): void {
 // ---------- Main draw ----------
 export function draw(now: number): void {
   ctx.setTransform(dprScale, 0, 0, dprScale, 0, 0); // camera/drawing in CSS px; backing store is DPR-scaled
-  // backdrop ground
-  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  grad.addColorStop(0, '#7d9b6d'); grad.addColorStop(1, '#5c7a52');
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  for (let i = 0; i < 90; i++) {
-    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(20,40,20,.07)';
-    circle(hash01(i * 3.1) * canvas.width, hash01(i * 7.7) * canvas.height, 1 + hash01(i) * 2.2, ctx.fillStyle);
+  // backdrop: deep teal "diorama table" with vignette + faint dot grid
+  const grad = ctx.createLinearGradient(0, 0, 0, cssH);
+  grad.addColorStop(0, '#2a4f5c'); grad.addColorStop(0.55, '#1d3b46'); grad.addColorStop(1, '#122832');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, cssW, cssH);
+  const vg = ctx.createRadialGradient(cssW / 2, cssH * 0.46, Math.min(cssW, cssH) * 0.2, cssW / 2, cssH * 0.5, Math.max(cssW, cssH) * 0.78);
+  vg.addColorStop(0, 'rgba(255,255,255,.07)'); vg.addColorStop(0.55, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.34)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, cssW, cssH);
+  // soft dot-grid pattern
+  ctx.fillStyle = 'rgba(255,255,255,.055)';
+  for (let py = 24; py < cssH; py += 34) for (let pxx = 24 + ((py / 34) % 2) * 17; pxx < cssW; pxx += 34) {
+    ctx.beginPath(); ctx.arc(pxx, py, 1.4, 0, 7); ctx.fill();
   }
-  // island plinth under the city (diorama base + soft shadow)
+  // island plinth under the city (stepped diorama base)
   {
     const isl = [project(-1.6, -1.6), project(25.6, -1.6), project(25.6, 19.6), project(-1.6, 19.6)];
-    const skirt = isl.map(p => ({ x: p.x, y: p.y + 16 }));
-    ctx.fillStyle = 'rgba(20,40,25,.35)';
-    polyPath(ctx, [isl[3], isl[2], skirt[2], skirt[3]]); ctx.fillStyle = '#55744a'; ctx.fill();
-    polyPath(ctx, [isl[1], isl[2], skirt[2], skirt[1]]); ctx.fillStyle = '#44603c'; ctx.fill();
-    polyFill(ctx, isl, '#6f9a5c');
-    polyFill(ctx, isl, 'rgba(255,255,255,.05)');
+    const skirt = isl.map(p => ({ x: p.x, y: p.y + 18 }));
+    const skirt2 = isl.map(p => ({ x: p.x, y: p.y + 6 }));
+    polyPath(ctx, [isl[3], isl[2], skirt[2], skirt[3]]); ctx.fillStyle = '#3d5f4a'; ctx.fill();
+    polyPath(ctx, [isl[1], isl[2], skirt[2], skirt[1]]); ctx.fillStyle = '#2f4c3b'; ctx.fill();
+    polyPath(ctx, [isl[3], isl[2], skirt2[2], skirt2[3]]); ctx.fillStyle = '#58805f'; ctx.fill();
+    polyPath(ctx, [isl[1], isl[2], skirt2[2], skirt2[1]]); ctx.fillStyle = '#476a51'; ctx.fill();
+    polyFill(ctx, isl, '#7cae76');
+    polyFill(ctx, isl, 'rgba(255,255,255,.06)');
+    polyPath(ctx, isl); ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1.5; ctx.stroke();
   }
   // roads: grid-space bands (avenues gy=2,4,6 and gx=3,6,9 plus a perimeter ring), 0.38 tiles wide
   // so a 0.21-tile car on a +/-0.08 lane fits inside with margin at any zoom/fitScale.
   const RW = 0.19;
-  const roadRect = (x0: number, y0: number, x1: number, y1: number) =>
-    polyFill(ctx, [project(x0, y0), project(x1, y0), project(x1, y1), project(x0, y1)], '#565d66');
-  [3, 6, 9, 12, 15].forEach(gy => roadRect(-0.25, gy - RW, S.MAP_W + 0.25, gy + RW));
-  [3, 6, 9, 12, 15, 18, 21].forEach(gx => roadRect(gx - RW, -0.25, gx + RW, S.MAP_H + 0.25));
-  roadRect(-0.25, -0.25, S.MAP_W + 0.25, RW);
-  roadRect(-0.25, S.MAP_H - RW, S.MAP_W + 0.25, S.MAP_H + 0.25);
-  roadRect(-0.25, -0.25, RW, S.MAP_H + 0.25);
-  roadRect(S.MAP_W - RW, -0.25, S.MAP_W + 0.25, S.MAP_H + 0.25);
+  const roadRect = (x0: number, y0: number, x1: number, y1: number, fill = '#434d5a') =>
+    polyFill(ctx, [project(x0, y0), project(x1, y0), project(x1, y1), project(x0, y1)], fill);
+  const roadRects = (fill: string, extra: number) => {
+    [3, 6, 9, 12, 15].forEach(gy => roadRect(-0.25, gy - RW - extra, S.MAP_W + 0.25, gy + RW + extra, fill));
+    [3, 6, 9, 12, 15, 18, 21].forEach(gx => roadRect(gx - RW - extra, -0.25, gx + RW + extra, S.MAP_H + 0.25, fill));
+    roadRect(-0.25, -0.25 - extra, S.MAP_W + 0.25, RW + extra, fill);
+    roadRect(-0.25, S.MAP_H - RW - extra, S.MAP_W + 0.25, S.MAP_H + 0.25 + extra, fill);
+    roadRect(-0.25 - extra, -0.25, RW + extra, S.MAP_H + 0.25, fill);
+    roadRect(S.MAP_W - RW - extra, -0.25, S.MAP_W + 0.25 + extra, S.MAP_H + 0.25, fill);
+  };
+  roadRects('#2b3542', 0.055); // dark curb / gutter edge
+  roadRects('#434d5a', 0);     // asphalt
   const roadSegs: [number, number, number, number][] = [
     [0, 3, S.MAP_W, 3], [0, 6, S.MAP_W, 6], [0, 9, S.MAP_W, 9], [0, 12, S.MAP_W, 12], [0, 15, S.MAP_W, 15],
     [3, 0, 3, S.MAP_H], [6, 0, 6, S.MAP_H], [9, 0, 9, S.MAP_H], [12, 0, 12, S.MAP_H], [15, 0, 15, S.MAP_H], [18, 0, 18, S.MAP_H], [21, 0, 21, S.MAP_H],
   ];
   // centre dashes along roads
-  ctx.strokeStyle = 'rgba(245,215,110,.5)'; ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(246,240,220,.55)'; ctx.lineWidth = 1.7;
   roadSegs.forEach(sg => {
     const len = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]);
     for (let d = 0.15; d < len - 0.1; d += 0.5) {
@@ -178,7 +189,7 @@ export function draw(now: number): void {
     }
   });
   // main avenue double yellow
-  ctx.strokeStyle = 'rgba(245,200,60,.75)'; ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(248,196,60,.85)'; ctx.lineWidth = 1.9;
   [8.93, 9.07].forEach(gy => { const a = project(0, gy), b = project(S.MAP_W, gy); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); });
 
   // blocks
@@ -188,6 +199,7 @@ export function draw(now: number): void {
     const cxT = Math.floor((b.x0 + b.x1 - 1) / 2), cyT = Math.floor((b.y0 + b.y1 - 1) / 2);
     polyFill(ctx, poly, districtColor(cxT, cyT));
     polyFill(ctx, poly, BLOCK_TINTS[Math.floor(hash01(b.idx * 13.7) * BLOCK_TINTS.length)]);
+    polyPath(ctx, poly); ctx.strokeStyle = 'rgba(20,30,42,.35)'; ctx.lineWidth = 4.2; ctx.stroke(); // curb gutter
     ctx.save(); polyPath(ctx, poly); ctx.clip();
     const xs = poly.map(p => p.x), ys = poly.map(p => p.y);
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -203,7 +215,8 @@ export function draw(now: number): void {
       ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.quadraticCurveTo(m.x, m.y - 14 + hash01(b.idx * 11) * 28, r.x, r.y); ctx.stroke();
     }
     ctx.restore();
-    polyPath(ctx, poly); ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.6; ctx.stroke();
+    polyPath(ctx, poly); ctx.strokeStyle = '#e9eef3'; ctx.lineWidth = 2.2; ctx.stroke();  // concrete sidewalk rim
+    polyPath(ctx, poly); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 0.8; ctx.stroke();
   });
   // faint internal plot seams + hedges
   ctx.lineWidth = 1;
@@ -308,13 +321,27 @@ export function draw(now: number): void {
     const tint = [11, 0, 1].includes(mth) ? 'rgba(150,180,215,.10)' : mth <= 4 ? 'rgba(140,220,150,.05)' : mth <= 7 ? 'rgba(255,210,110,.06)' : 'rgba(235,150,60,.08)';
     ctx.fillStyle = tint; ctx.fillRect(0, 0, cssW, cssH);
   }
-  // labels pass: floating nameplates always on top (never hidden behind front buildings)
+  // labels pass: floating nameplates always on top (never hidden behind front buildings).
+  // Player labels always draw; rival labels declutter (skipped when they would overlap).
+  resetLabelRects();
+  // 1) selected / hovered player building first, 2) other player buildings, 3) rival labels (declutter to fit)
+  const selFac = G.game.facilities.find(v => v.id === G.selectedFacilityId && (v.cityId || 0) === G.currentCity);
+  if (selFac) drawPlayerLabel(ctx, selFac, now);
   for (let sidx2 = 0; sidx2 <= S.MAP_W + S.MAP_H - 2; sidx2++) {
     for (let x = Math.max(0, sidx2 - (S.MAP_H - 1)); x <= Math.min(S.MAP_W - 1, sidx2); x++) {
       const y = sidx2 - x;
       const lf = facilityAt(x, y);
-      if (lf) drawPlayerLabel(ctx, lf, now);
-      else if (!G.mineOnly) { const re = rivalFacMap.get(x + ',' + y); if (re) drawRivalLabel(ctx, re.rf, re.rival.color, re.rival.name); }
+      if (lf && lf !== selFac) drawPlayerLabel(ctx, lf, now);
+    }
+  }
+  if (!G.mineOnly) {
+    for (let sidx2 = 0; sidx2 <= S.MAP_W + S.MAP_H - 2; sidx2++) {
+      for (let x = Math.max(0, sidx2 - (S.MAP_H - 1)); x <= Math.min(S.MAP_W - 1, sidx2); x++) {
+        const y = sidx2 - x;
+        if (facilityAt(x, y)) continue;
+        const re = rivalFacMap.get(x + ',' + y);
+        if (re) drawRivalLabel(ctx, re.rf, re.rival.color, re.rival.name);
+      }
     }
   }
   // sale popups as pills

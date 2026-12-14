@@ -6,6 +6,9 @@ import { PROD_EMOJI, KIND_COLOR } from './format.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
 import { project, tileDiamond, polyFill, isoBox, faceQuad, facePoint, fitScale, getZoom } from './iso.js';
 
+function FACTORY_ROOF_FOR(pid: string): string {
+  return ({ flour: 'gable', bread: 'gable', cake: 'gable', cheese: 'gable', apparel: 'gable', lumber: 'saw', fabric: 'saw', steel: 'saw', tools: 'saw', circuit: 'saw', plastic: 'saw' } as Record<string, string>)[pid] || 'flat';
+}
 function buildingEmoji(f: Facility): string {
   const optEmoji = (S.ALL_BUILD.find(o => o.type === f.type && o.product === f.productId) || {}).emoji;
   return PROD_EMOJI[f.productId!] || optEmoji || (f.kind === 'support' ? '✨' : '🏢');
@@ -28,6 +31,75 @@ function pitchedRoof(ctx: any, top: any[], rh: number, slopeA: string, slopeB: s
   polyFill(ctx, [D, C, R2], gable); // front gable triangle
   polyFill(ctx, [A, D, R2, R1], slopeA);
   polyFill(ctx, [B, C, R2, R1], slopeB);
+}
+/** Industrial sawtooth (north-light) roof over an isoBox top: repeated sloped bays with glazed ridges. */
+function sawtoothRoof(ctx: any, top: any[], teeth: number, rh: number, slope: string, glass: string): void {
+  const [A, B, C, D] = top; // back, right, front, left
+  for (let i = 0; i < teeth; i++) {
+    const t0 = i / teeth, t1 = (i + 1) / teeth;
+    const d0 = { x: D.x + (C.x - D.x) * t0, y: D.y + (C.y - D.y) * t0 };
+    const d1 = { x: D.x + (C.x - D.x) * t1, y: D.y + (C.y - D.y) * t1 };
+    const b0 = { x: A.x + (B.x - A.x) * t0, y: A.y + (B.y - A.y) * t0 - rh };
+    const b1 = { x: A.x + (B.x - A.x) * t1, y: A.y + (B.y - A.y) * t1 - rh };
+    polyFill(ctx, [d0, d1, b1, b0], slope);
+    const g0 = { x: b0.x, y: b0.y + rh * 0.45 }, g1 = { x: b1.x, y: b1.y + rh * 0.45 };
+    polyFill(ctx, [b0, b1, g1, g0], glass);
+  }
+}
+/** Hip (pyramid) roof cap. */
+function hipRoof(ctx: any, top: any[], rh: number, cL: string, cR: string, cBack: string, cFront: string): void {
+  const [A, B, C, D] = top;
+  const apex = { x: (A.x + C.x) / 2, y: (A.y + C.y) / 2 - rh };
+  polyFill(ctx, [D, C, apex], cFront);
+  polyFill(ctx, [A, D, apex], cL);
+  polyFill(ctx, [B, C, apex], cR);
+  polyFill(ctx, [A, B, apex], cBack);
+}
+/** Low flat-roof parapet lip (gives a rooftop deck / industrial box silhouette). */
+function roofParapet(ctx: any, top: any[], rh: number, cL: string, cR: string): void {
+  const up = (p: any) => ({ x: p.x, y: p.y - rh });
+  polyFill(ctx, [top[3], top[2], up(top[2]), up(top[3])], cL);
+  polyFill(ctx, [top[2], top[1], up(top[1]), up(top[2])], cR);
+  polyFill(ctx, [up(top[0]), up(top[1]), up(top[2]), up(top[3])], 'rgba(255,255,255,.12)');
+}
+const FLAG_COLS = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#f78c6b'];
+/** Festive bunting flags strung along the top edge of a facade. */
+function bunting(ctx: any, e0: any, e1: any, rs: number, cols: string[] = FLAG_COLS): void {
+  ctx.strokeStyle = 'rgba(60,50,40,.6)'; ctx.lineWidth = Math.max(1, 1.2 * rs);
+  ctx.beginPath();
+  for (let i = 0; i <= 5; i++) {
+    const t = i / 5;
+    const px = e0.x + (e1.x - e0.x) * t, py = e0.y + (e1.y - e0.y) * t + Math.sin(t * Math.PI) * 5 * rs;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  for (let i = 0; i < 5; i++) {
+    const t = (i + 0.5) / 5;
+    const px = e0.x + (e1.x - e0.x) * t, py = e0.y + (e1.y - e0.y) * t + Math.sin(t * Math.PI) * 5 * rs;
+    const fw = 6 * rs;
+    polyFill(ctx, [{ x: px - fw / 2, y: py }, { x: px + fw / 2, y: py }, { x: px, y: py + 6.5 * rs }], cols[i % cols.length]);
+  }
+}
+/** Small satellite dish + blinking beacon on a roof point. */
+function roofDish(ctx: any, tc: any, rs: number, now: number, seed: number): void {
+  ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1.4, 2 * rs);
+  ctx.beginPath(); ctx.moveTo(tc.x, tc.y); ctx.lineTo(tc.x, tc.y - 11 * rs); ctx.stroke();
+  ctx.fillStyle = '#d7dee8';
+  ctx.beginPath(); ctx.arc(tc.x + 5 * rs, tc.y - 11 * rs, 6 * rs, -0.4, 2.2); ctx.lineTo(tc.x + 5 * rs, tc.y - 11 * rs); ctx.closePath(); ctx.fill();
+  circle(tc.x, tc.y - 12 * rs, 1.8 * rs, Math.sin(now / 400 + seed) > 0 ? '#ff4757' : '#ffb3ba');
+}
+/** Chimney with soft drifting smoke puffs (only while the building is producing). */
+function smoker(ctx: any, gx: number, gy: number, h: number, active: boolean, now: number, seed: number, warm = '#eef2f6'): void {
+  isoBox(ctx, gx, gy, gx + 0.12, gy + 0.14, h, { top: '#7c3a2d', left: '#b0604c', right: '#9c4a3a' });
+  const chTop = project(gx + 0.06, gy + 0.07);
+  if (active) {
+    for (let i = 0; i < 3; i++) {
+      const ph = ((now / 1500) + i / 3 + seed * 0.13) % 1;
+      ctx.globalAlpha = 0.38 * (1 - ph);
+      circle(chTop.x + ph * 12, chTop.y - h * fitScale() * getZoom() - ph * 20, 4 + ph * 7, [warm, '#dfe6ee', '#f6f8fa'][i % 3]);
+    }
+    ctx.globalAlpha = 1;
+  }
 }
 /** Text/emoji drawn along a slanted iso face (facade signage). */
 function faceText(ctx: any, face: any[], u: number, v: number, angle: number, text: string, size: number, color: string): void {
@@ -117,43 +189,47 @@ export function drawBuilding(ctx: any, f: Facility, now: number, opts?: { skipLa
     }
   } else if (f.kind === 'factory') {
     // Distinct factory designs per product: signature palette + a characteristic side prop.
-    const FACTORY_STYLES: Record<string, { pal: [string, string, string]; prop: string }> = {
-      flour: { pal: ['#d9b96a', '#bfa04e', '#9a7f3d'], prop: 'silo' },
-      bread: { pal: ['#e0a05a', '#c47f3d', '#9a6230'], prop: 'awning' },
-      cake: { pal: ['#e8a7c3', '#d17ba2', '#b25a84'], prop: 'bunting' },
-      cheese: { pal: ['#eef2f6', '#d7e2ee', '#aebfd2'], prop: 'churn' },
-      lumber: { pal: ['#b08968', '#8f6b4a', '#6f5138'], prop: 'logs' },
-      furniture: { pal: ['#c98a5a', '#a96f42', '#85603c'], prop: 'showroom' },
-      fabric: { pal: ['#7fb5b0', '#5d9691', '#4a7a76'], prop: 'bolts' },
-      apparel: { pal: ['#b39ddb', '#9578c9', '#7760ad'], prop: 'awning' },
-      steel: { pal: ['#8a8f98', '#6d727b', '#4f545e'], prop: 'furnace' },
-      tools: { pal: ['#9aa5ad', '#7d8894', '#626d78'], prop: 'anvil' },
-      plastic: { pal: ['#9fd3d9', '#74b6c2', '#58949f'], prop: 'tanks' },
-      circuit: { pal: ['#7fa6d9', '#5d87bd', '#476c99'], prop: 'dish' },
-      electronics: { pal: ['#a8b6e8', '#8798cf', '#6a7cb3'], prop: 'dish' },
-      toys: { pal: ['#f2a65a', '#e8873a', '#c96a28'], prop: 'bunting' },
-      autos: { pal: ['#5d6d7e', '#46586a', '#37485a'], prop: 'showroom' },
+    type FRoof = 'gable' | 'saw' | 'flat';
+    const FACTORY_STYLES: Record<string, { pal: [string, string, string]; prop: string; roof: FRoof }> = {
+      flour: { pal: ['#d9b96a', '#bfa04e', '#9a7f3d'], prop: 'silo', roof: 'gable' },
+      bread: { pal: ['#e0a05a', '#c47f3d', '#9a6230'], prop: 'awning', roof: 'gable' },
+      cake: { pal: ['#e8a7c3', '#d17ba2', '#b25a84'], prop: 'bunting', roof: 'gable' },
+      cheese: { pal: ['#eef2f6', '#d7e2ee', '#aebfd2'], prop: 'churn', roof: 'gable' },
+      lumber: { pal: ['#b08968', '#8f6b4a', '#6f5138'], prop: 'logs', roof: 'saw' },
+      furniture: { pal: ['#c98a5a', '#a96f42', '#85603c'], prop: 'showroom', roof: 'flat' },
+      fabric: { pal: ['#7fb5b0', '#5d9691', '#4a7a76'], prop: 'bolts', roof: 'saw' },
+      apparel: { pal: ['#b39ddb', '#9578c9', '#7760ad'], prop: 'awning', roof: 'gable' },
+      steel: { pal: ['#8a8f98', '#6d727b', '#4f545e'], prop: 'furnace', roof: 'saw' },
+      tools: { pal: ['#9aa5ad', '#7d8894', '#626d78'], prop: 'anvil', roof: 'saw' },
+      plastic: { pal: ['#9fd3d9', '#74b6c2', '#58949f'], prop: 'tanks', roof: 'saw' },
+      circuit: { pal: ['#7fa6d9', '#5d87bd', '#476c99'], prop: 'dish', roof: 'saw' },
+      electronics: { pal: ['#a8b6e8', '#8798cf', '#6a7cb3'], prop: 'dish', roof: 'flat' },
+      toys: { pal: ['#f2a65a', '#e8873a', '#c96a28'], prop: 'bunting', roof: 'flat' },
+      autos: { pal: ['#5d6d7e', '#46586a', '#37485a'], prop: 'showroom', roof: 'flat' },
     };
     const rsF = fitScale() * getZoom();
-    const style = FACTORY_STYLES[f.productId || ''] || { pal: ['#e89b4a', '#c07a30', '#9a6a3d'] as [string, string, string], prop: 'none' };
+    const style = FACTORY_STYLES[f.productId || ''] || { pal: ['#e89b4a', '#c07a30', '#9a6a3d'] as [string, string, string], prop: 'none', roof: 'flat' as FRoof };
     const pal = style.pal;
-    const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, 19 + f.up.capacity * 2, { top: shadeHex(pal[0], 1.22), left: pal[0], right: pal[1] });
-    if (['flour', 'bread', 'cake', 'lumber', 'furniture', 'fabric', 'apparel'].includes(f.productId || '')) {
-      pitchedRoof(ctx, box.top, 7 * rsF, shadeHex(pal[0], 1.12), shadeHex(pal[1], 1.05), pal[1]);
-    }
-    // roof inset panel
+    const bodyH = 19 + f.up.capacity * 2 + (style.roof === 'saw' ? 3 : 0);
+    const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, bodyH, { top: shadeHex(pal[0], 1.22), left: pal[0], right: pal[1] });
     const tc = box.topCenter;
-    polyFill(ctx, box.top.map(p => ({ x: tc.x + (p.x - tc.x) * 0.55, y: tc.y + (p.y - tc.y) * 0.55 })), 'rgba(255,255,255,.20)');
+    if (style.roof === 'gable') {
+      pitchedRoof(ctx, box.top, 7 * rsF, shadeHex(pal[0], 1.12), shadeHex(pal[1], 1.05), pal[1]);
+      polyFill(ctx, [box.top[0], box.top[1], box.top[2], box.top[3]].map(p => ({ x: tc.x + (p.x - tc.x) * 0.5, y: tc.y + (p.y - tc.y) * 0.5 - 4 * rsF })), 'rgba(255,255,255,.10)');
+    } else if (style.roof === 'saw') {
+      sawtoothRoof(ctx, box.top, 4, 8 * rsF, shadeHex(pal[0], 1.12), '#bfe0f0');
+    } else {
+      // flat roof + parapet lip + inset rooftop deck
+      roofParapet(ctx, box.top, 3.5 * rsF, shadeHex(pal[1], 0.9), shadeHex(pal[1], 0.7));
+      polyFill(ctx, box.top.map(p => ({ x: tc.x + (p.x - tc.x) * 0.6, y: tc.y + (p.y - tc.y) * 0.6 - 1.5 * rsF })), 'rgba(255,255,255,.22)');
+    }
     // chimney at the back corner + smoke while producing
-    isoBox(ctx, x + 0.2, y + 0.14, x + 0.32, y + 0.28, 34, { top: '#7c3a2d', left: '#b0604c', right: '#9c4a3a' });
-    if (f.lastProduced > 0) {
-      const chTop = project(x + 0.26, y + 0.21);
-      for (let i = 0; i < 3; i++) {
-        const ph = ((now / 1500) + i / 3 + x * 0.13) % 1;
-        ctx.globalAlpha = 0.38 * (1 - ph);
-        circle(chTop.x + ph * 12, chTop.y - 34 - ph * 20, 4 + ph * 7, ['#eef2f6', '#dfe6ee', '#f6f8fa'][i % 3]);
-      }
-      ctx.globalAlpha = 1;
+    const chX = 0.2, chY = 0.14;
+    smoker(ctx, chX, chY, 34, f.lastProduced > 0, now, x);
+    if (style.prop === 'furnace') smoker(ctx, chX + 0.56, chY, 27, f.lastProduced > 0, now, x + 3);
+    if (style.prop === 'tanks' || style.prop === 'dish') { // utility masts/vents for tech & chemical plants
+      const vp = project(x + 0.72, y + 0.76);
+      ctx.fillStyle = '#d7dee8'; roundRect(vp.x - 7 * rsF, vp.y - 6 * rsF, 14 * rsF, 6 * rsF, 1.5 * rsF); ctx.fill();
     }
     faceWindows(ctx, box.leftFace, 3, 1, x * 17 + y * 7, style.prop === 'furnace' ? '#ffb35c' : '#ffe9a8');
     faceWindows(ctx, box.rightFace, 3, 1, x * 29 + y * 11, style.prop === 'furnace' ? '#ffb35c' : '#ffe9a8');
@@ -400,36 +476,55 @@ export function drawBuilding(ctx: any, f: Facility, now: number, opts?: { skipLa
         circle(bx, by, 5 * rsS, '#ef476f');
         break;
       }
-    }  } else if (f.kind === 'media') {
+    }
+  } else if (f.kind === 'media') {
+    const rsM = fitScale() * getZoom();
     if (f.type === 'Newspaper') {
-      const box = isoBox(ctx, x + 0.16, y + 0.24, x + 0.86, y + 0.86, 16, { top: '#8a7f68', left: '#e8e2d5', right: '#c9c0ab' });
-      pitchedRoof(ctx, box.top, 6 * fitScale() * getZoom(), '#a3937a', '#8a7f68', '#e8e2d5');
+      const box = isoBox(ctx, x + 0.16, y + 0.24, x + 0.86, y + 0.86, 15, { top: '#8a7f68', left: '#efe8da', right: '#c9c0ab' });
+      pitchedRoof(ctx, box.top, 6 * rsM, '#a3937a', '#8a7f68', '#efe8da');
+      // roof skylight + press chimney pipe
+      isoBox(ctx, x + 0.56, y + 0.3, x + 0.74, y + 0.46, 22, { top: '#d7dee8', left: '#b8c6d6', right: '#93a4b8' });
+      smoker(ctx, 0.22, 0.2, 27, true, now, x, '#eef2f6');
+      // facade sign band + paper rolls out front
+      faceQuad(ctx, box.leftFace, 0.06, 0.94, 0.8, 0.95, '#6d6350');
+      faceText(ctx, box.leftFace, 0.5, 0.875, 0.46365, '📰', 10 * rsM, '#ffffff');
       faceWindows(ctx, box.leftFace, 3, 1, x * 7 + y);
       faceWindows(ctx, box.rightFace, 3, 1, x * 11 + y);
+      for (let i = 0; i < 2; i++) {
+        const rp = project(x + 0.12, y + 0.86 + i * 0.1);
+        ctx.save(); ctx.translate(rp.x, rp.y); ctx.rotate(0.46365);
+        ctx.fillStyle = '#f4f4ef'; roundRect(-10 * rsM, -4 * rsM, 20 * rsM, 8 * rsM, 4 * rsM); ctx.fill();
+        ctx.strokeStyle = '#b9b19d'; ctx.lineWidth = Math.max(0.8, 1 * rsM); ctx.beginPath(); ctx.arc(-7 * rsM, 0, 2.4 * rsM, 0, 7); ctx.stroke();
+        ctx.restore();
+      }
     } else {
-      const base = isoBox(ctx, x + 0.24, y + 0.42, x + 0.78, y + 0.86, 9, { top: '#8a3a5c', left: '#e56399', right: '#c14b7e' });
-      billboard(ctx, base.topCenter.x, base.topCenter.y - 8 * fitScale() * getZoom(), 30 * fitScale() * getZoom(), 12 * fitScale() * getZoom(), '#8a3a5c', buildingEmoji(f), fitScale() * getZoom());
+      // radio / TV studio
+      const isTV = f.type === 'TV Station';
+      const base = isoBox(ctx, x + 0.2, y + 0.42, x + 0.8, y + 0.86, isTV ? 11 : 9, { top: isTV ? '#6b4a8c' : '#8a3a5c', left: isTV ? '#b99be0' : '#e56399', right: isTV ? '#8a6ab3' : '#c14b7e' });
+      // studio screen (TV) or speaker grille (radio) on the left face
+      if (isTV) faceQuad(ctx, base.leftFace, 0.14, 0.7, 0.2, 0.78, '#cfe8ff');
+      else for (let i = 0; i < 4; i++) faceQuad(ctx, base.leftFace, 0.16, 0.76, 0.2 + i * 0.14, 0.3 + i * 0.14, 'rgba(30,20,35,.35)');
+      faceQuad(ctx, base.rightFace, 0.62, 0.9, 0.04, 0.5, '#5a3a52');
+      billboard(ctx, base.topCenter.x, base.topCenter.y - 8 * rsM, 30 * rsM, 12 * rsM, isTV ? '#6b4a8c' : '#8a3a5c', buildingEmoji(f), rsM);
       const footL = project(x + 0.26, y + 0.82), footR = project(x + 0.74, y + 0.82);
       const apex = project(x + 0.5, y + 0.3);
-      const topY = apex.y - (f.type === 'TV Station' ? 46 : 34);
-      ctx.strokeStyle = '#5a6472'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+      const topY = apex.y - (isTV ? 46 : 34) * rsM;
+      ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1.4, 2.4 * rsM); ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(footL.x, footL.y); ctx.lineTo(apex.x, topY);
       ctx.moveTo(footR.x, footR.y); ctx.lineTo(apex.x, topY);
       ctx.stroke();
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = Math.max(1, 1.5 * rsM);
       for (let i = 1; i < 5; i++) {
         const t = i / 5;
         const lx = footL.x + (apex.x - footL.x) * t, rx = footR.x + (apex.x - footR.x) * t;
         const yy = footL.y + (topY - footL.y) * t;
         ctx.beginPath(); ctx.moveTo(lx, yy); ctx.lineTo(rx, yy); ctx.stroke();
       }
-      if (f.type === 'TV Station') {
+      if (isTV) {
         ctx.fillStyle = '#d7dee8';
-        ctx.beginPath(); ctx.arc(apex.x + 11, topY + 20, 8, -0.4, 2.2); ctx.lineTo(apex.x + 11, topY + 20); ctx.closePath(); ctx.fill();
-      }
-      if (f.type === 'Radio Station') { // red/white striped mast
-        const rsM = fitScale() * getZoom();
+        ctx.beginPath(); ctx.arc(apex.x + 10 * rsM, topY + 18 * rsM, 7.5 * rsM, -0.4, 2.2); ctx.lineTo(apex.x + 10 * rsM, topY + 18 * rsM); ctx.closePath(); ctx.fill();
+      } else { // red/white striped radio mast
         const baseCx = (footL.x + footR.x) / 2;
         ctx.lineWidth = Math.max(1.5, 3 * rsM); ctx.lineCap = 'round';
         for (let i = 0; i < 6; i++) {
@@ -450,34 +545,84 @@ export function drawBuilding(ctx: any, f: Facility, now: number, opts?: { skipLa
     const glass = f.type === 'Office Building' ? '#a8c8e8' : f.type === 'Condo Development' ? '#cfe3d8' : '#e6ddcb';
     const box = isoBox(ctx, x + inset, y + inset, x + 1 - inset, y + 1 - inset, h, { top: '#6b7686', left: glass, right: '#9aa5b5' });
     const rsR = fitScale() * getZoom();
-    if (f.type === 'Office Building') {
-      isoBox(ctx, x + inset + 0.18, y + inset + 0.18, x + 1 - inset - 0.18, y + 1 - inset - 0.18, h + 9 * rsR, { top: '#8fa3b8', left: '#a8c8e8', right: '#7d9fc0' }); // stepped penthouse tier
-    } else if (f.type === 'Apartment Building') {
-      pitchedRoof(ctx, box.top, 8 * rsR, '#b08968', '#8f6b4a', '#e6ddcb');
-    }
-    if (f.type === 'Condo Development') {
-      const tc2 = box.topCenter;
-      polyFill(ctx, box.top.map(p => ({ x: tc2.x + (p.x - tc2.x) * 0.42, y: tc2.y + (p.y - tc2.y) * 0.42 })), '#7fd4e8'); // rooftop pool
-    }
     const seed = Math.floor(G.game.day / 14);
-    faceWindows(ctx, box.leftFace, 4, 3, x * 23 + y * 11 + seed, f.type === 'Office Building' ? '#ffe9a8' : '#ffd98a');
-    faceWindows(ctx, box.rightFace, 4, 3, x * 37 + y * 13 + seed, f.type === 'Office Building' ? '#ffe9a8' : '#ffd98a');
-    faceQuad(ctx, box.leftFace, 0.4, 0.62, 0, 0.22, '#3d4756');
-  } else if (f.kind === 'support') {
-    const box = isoBox(ctx, x + 0.17, y + 0.26, x + 0.85, y + 0.87, 13, { top: f.type === 'R&D Lab' ? '#7fd1c0' : '#8b95a5', left: '#eef2f6', right: '#c3cedd' });
-    if (f.type === 'R&D Lab') {
-      ctx.fillStyle = '#7fd1c0';
-      ctx.beginPath(); ctx.arc(box.topCenter.x, box.topCenter.y + 1, 14, Math.PI, 0); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#4fae9c'; ctx.fillRect(box.topCenter.x - 14, box.topCenter.y, 28, 4);
+    if (f.type === 'Office Building') {
+      // glass tower: stepped penthouse + spire + AC unit
+      const tier = isoBox(ctx, x + inset + 0.18, y + inset + 0.18, x + 1 - inset - 0.18, y + 1 - inset - 0.18, h + 9, { top: '#8fa3b8', left: '#bcd6eb', right: '#7d9fc0' });
+      isoBox(ctx, x + inset + 0.32, y + inset + 0.3, x + 0.54, y + 0.52, h + 13, { top: '#c5ced8', left: '#aeb9c6', right: '#93a0af' }); // AC box
+      const tp = project(x + 0.62, y + 0.5);
+      ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1, 1.8 * rsR);
+      ctx.beginPath(); ctx.moveTo(tp.x, tp.y - (h + 14) * rsR); ctx.lineTo(tp.x, tp.y - (h + 28) * rsR); ctx.stroke();
+      circle(tp.x, tp.y - (h + 29) * rsR, 2 * rsR, Math.sin(now / 500 + x) > 0 ? '#ff4757' : '#ffb3ba');
+      // vertical curtain-wall mullions
+      ctx.strokeStyle = 'rgba(40,70,110,.22)'; ctx.lineWidth = Math.max(0.8, 1 * rsR);
+      [0.25, 0.5, 0.75].forEach(u => { const p0 = facePoint(box.leftFace, u, 0.04), p1 = facePoint(box.leftFace, u, 0.96); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); });
+      faceWindows(ctx, box.leftFace, 4, 3, x * 23 + y * 11 + seed, '#ffe9a8');
+      faceWindows(ctx, box.rightFace, 4, 3, x * 37 + y * 13 + seed, '#ffe9a8');
+    } else if (f.type === 'Apartment Building') {
+      // brick walk-up: pitched roof + balconies + entrance canopy
+      pitchedRoof(ctx, box.top, 8 * rsR, '#b08968', '#8f6b4a', '#e6ddcb');
+      faceWindows(ctx, box.leftFace, 4, 3, x * 23 + y * 11 + seed, '#ffd98a');
+      faceWindows(ctx, box.rightFace, 4, 3, x * 37 + y * 13 + seed, '#ffd98a');
+      // balcony slabs across both faces between floors
+      [0.36, 0.64].forEach(v => {
+        faceQuad(ctx, box.leftFace, 0.06, 0.94, v - 0.035, v + 0.025, '#b7a48c');
+        faceQuad(ctx, box.rightFace, 0.06, 0.94, v - 0.035, v + 0.025, '#9c8b76');
+      });
     } else {
-      ctx.fillStyle = '#5a6472'; ctx.fillRect(box.topCenter.x - 2, box.topCenter.y - 16, 4, 16);
-      ctx.fillStyle = '#ffd23f';
-      roundRect(box.topCenter.x - 17, box.topCenter.y - 31, 34, 15, 3); ctx.fill();
-      ctx.strokeStyle = '#bfa035'; ctx.lineWidth = 1.5; ctx.stroke();
-      drawIcon(box.topCenter.x, box.topCenter.y - 23, 7, '📢', 10);
+      // condo: sage glass + rooftop pool + sun deck with palms
+      const tc2 = box.topCenter;
+      polyFill(ctx, box.top.map(p => ({ x: tc2.x + (p.x - tc2.x) * 0.48, y: tc2.y + (p.y - tc2.y) * 0.48 })), '#7fd4e8');
+      polyFill(ctx, box.top.map(p => ({ x: tc2.x + (p.x - tc2.x) * 0.44, y: tc2.y + (p.y - tc2.y) * 0.44 - 1.2 * rsR })), 'rgba(255,255,255,.28)');
+      const palm = (gx: number, gy: number) => {
+        const p = project(gx, gy); const py = p.y - 4 * rsR;
+        ctx.strokeStyle = '#8a6a3c'; ctx.lineWidth = Math.max(1.2, 1.8 * rsR);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, py); ctx.stroke();
+        ctx.fillStyle = '#4a9a5a';
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; ctx.beginPath(); ctx.ellipse(p.x + Math.cos(a) * 4 * rsR, py + Math.sin(a) * 2 * rsR, 5 * rsR, 1.8 * rsR, a, 0, 7); ctx.fill(); }
+      };
+      palm(x + 0.2, y + 0.26); palm(x + 0.78, y + 0.24);
+      faceWindows(ctx, box.leftFace, 4, 3, x * 23 + y * 11 + seed, '#ffd98a');
+      faceWindows(ctx, box.rightFace, 4, 3, x * 37 + y * 13 + seed, '#ffd98a');
+      [0.34, 0.62].forEach(v => {
+        faceQuad(ctx, box.leftFace, 0.06, 0.94, v - 0.03, v + 0.02, '#b9d4cc');
+        faceQuad(ctx, box.rightFace, 0.06, 0.94, v - 0.03, v + 0.02, '#9dbbb3');
+      });
     }
-    faceWindows(ctx, box.leftFace, 3, 1, x * 5 + y);
-  } else {
+    faceQuad(ctx, box.leftFace, 0.4, 0.62, 0, 0.2, '#3d4756');
+    if (f.type === 'Apartment Building') faceQuad(ctx, box.leftFace, 0.36, 0.66, 0.2, 0.25, '#c9b79c'); // canopy
+  } else if (f.kind === 'support') {
+    const rsS = fitScale() * getZoom();
+    const isLab = f.type === 'R&D Lab';
+    const box = isoBox(ctx, x + 0.17, y + 0.26, x + 0.85, y + 0.87, 13, { top: isLab ? '#7fd1c0' : '#8b95a5', left: isLab ? '#eef7f5' : '#eef2f6', right: isLab ? '#c5e3dd' : '#c3cedd' });
+    const tc = box.topCenter;
+    if (isLab) {
+      // observatory dome + telescope tube + dish mast + side greenhouse
+      ctx.fillStyle = '#7fd1c0';
+      ctx.beginPath(); ctx.arc(tc.x, tc.y + 1, 14 * rsS, Math.PI, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#4fae9c'; ctx.fillRect(tc.x - 14 * rsS, tc.y, 28 * rsS, 3 * rsS);
+      ctx.save(); ctx.translate(tc.x + 3 * rsS, tc.y - 9 * rsS); ctx.rotate(-0.6);
+      ctx.fillStyle = '#f4f7fa'; roundRect(0, -3.5 * rsS, 16 * rsS, 7 * rsS, 2 * rsS); ctx.fill();
+      ctx.fillStyle = '#2f6f8f'; roundRect(13 * rsS, -4.2 * rsS, 5 * rsS, 8.4 * rsS, 1.5 * rsS); ctx.fill();
+      ctx.restore();
+      roofDish(ctx, { x: tc.x + 18 * rsS, y: tc.y + 2 * rsS }, rsS * 0.8, now, x + 1);
+      faceQuad(ctx, box.rightFace, 0.56, 0.92, 0.1, 0.62, '#bfe3ff'); // greenhouse glass side
+      faceWindows(ctx, box.leftFace, 3, 1, x * 5 + y);
+    } else {
+      // creative agency: billboard on twin posts + striped facade + spotlight star
+      ctx.fillStyle = '#5a6472'; ctx.fillRect(tc.x - 13 * rsS, tc.y - 14 * rsS, 2.6 * rsS, 14 * rsS); ctx.fillRect(tc.x + 10.4 * rsS, tc.y - 14 * rsS, 2.6 * rsS, 14 * rsS);
+      ctx.fillStyle = '#ffd23f';
+      roundRect(tc.x - 18 * rsS, tc.y - 30 * rsS, 36 * rsS, 17 * rsS, 3 * rsS); ctx.fill();
+      ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1.5; ctx.stroke();
+      faceText(ctx, [ { x: tc.x - 18 * rsS, y: tc.y - 21.5 * rsS }, { x: tc.x + 18 * rsS, y: tc.y - 21.5 * rsS }, { x: tc.x + 18 * rsS, y: tc.y - 21.5 * rsS }, { x: tc.x - 18 * rsS, y: tc.y - 21.5 * rsS } ] as any, 0.5, 0.5, 0, '', 10, '#fff');
+      ctx.font = Math.round(11 * rsS) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#3a2b00';
+      ctx.fillText('📢', tc.x, tc.y - 21.5 * rsS);
+      // striped facade canopy
+      for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, i / 6, (i + 1) / 6, 0.52, 0.72, i % 2 ? '#ffffff' : '#f6a821');
+      faceQuad(ctx, box.leftFace, 0.1, 0.9, 0.06, 0.48, '#bfe3ff');
+      faceWindows(ctx, box.rightFace, 3, 1, x * 5 + y);
+    }
+    } else {
     const gcol = KIND_COLOR[f.kind] || '#888';
     const box = isoBox(ctx, x + 0.18, y + 0.22, x + 0.85, y + 0.87, 16, { top: 'rgba(0,0,0,.3)', left: gcol, right: gcol });
   }
@@ -581,25 +726,79 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
   } else {
     const rs = fitScale() * getZoom();
     const isStore = rf.kind === 'store';
-    const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, isStore ? 13 : 20, { top: shadeHex(color, 1.2), left: color, right: shadeHex(color, 0.72) });
-    const tc = box.topCenter;
     const pid = rf.productId || '';
-    if (!isStore) {
-      // factory: pitched roof for food/wood/textile lines, chimney + smoke, per-product prop
-      if (['flour', 'bread', 'cake', 'lumber', 'furniture', 'fabric', 'apparel'].includes(pid)) {
-        pitchedRoof(ctx, box.top, 7 * rs, shadeHex(color, 1.12), shadeHex(color, 0.85), shadeHex(color, 1.28));
+    const CRATE_DOT: Record<string, string> = { bread: '#c98a3e', cheese: '#f4c542', cake: '#d81b60', toys: '#e63946' };
+    if (isStore) {
+      // per-product store silhouette (matches the player's storefront archetypes), in corporate colour
+      const SROOF: Record<string, string> = { bread: 'gable', cheese: 'steep', cake: 'mansard', furniture: 'parapet', apparel: 'gable', electronics: 'flat', toys: 'parapet' };
+      const isShowroom = rf.type === 'Showroom';
+      const roof = isShowroom ? 'flat' : (SROOF[pid] || 'gable');
+      const h = isShowroom ? 18 : (pid === 'cake' || pid === 'apparel' || pid === 'electronics' ? 14 : 13);
+      const box = isoBox(ctx, x + 0.14, y + 0.18, x + 0.87, y + 0.87, h, { top: shadeHex(color, 1.24), left: shadeHex(color, 0.94), right: shadeHex(color, 0.68) });
+      if (roof === 'gable') pitchedRoof(ctx, box.top, 6 * rs, shadeHex(color, 1.12), shadeHex(color, 0.84), shadeHex(color, 1.32));
+      else if (roof === 'steep') pitchedRoof(ctx, box.top, 11 * rs, '#8a5a33', '#5f3a20', '#d9c7a3');
+      else if (roof === 'mansard') {
+        const c = box.topCenter;
+        const cap = box.top.map((p: any) => ({ x: c.x + (p.x - c.x) * 0.5, y: c.y + (p.y - c.y) * 0.5 - 8 * rs }));
+        polyFill(ctx, [box.top[3], box.top[2], cap[2], cap[3]], shadeHex(color, 1.05));
+        polyFill(ctx, [box.top[2], box.top[1], cap[1], cap[2]], shadeHex(color, 0.75));
+        polyFill(ctx, cap, '#f9dbe9');
+      } else if (roof === 'parapet') roofParapet(ctx, box.top, 4 * rs, shadeHex(color, 1.05), shadeHex(color, 0.72));
+      faceQuad(ctx, box.rightFace, 0.04, 0.96, 0.8, 1.0, shadeHex(color, 0.6));
+      faceText(ctx, box.rightFace, 0.5, 0.9, -0.46365, prodEmoji, 9 * rs, '#ffffff');
+      if (isShowroom) {
+        faceQuad(ctx, box.leftFace, 0.06, 0.94, 0.05, 0.72, '#bfe3ff');
+        faceQuad(ctx, box.rightFace, 0.06, 0.6, 0.05, 0.68, '#d7ecff');
+      } else {
+        faceQuad(ctx, box.leftFace, 0.1, 0.9, 0.06, 0.58, '#bfe3ff');
+        if (pid === 'bread' || pid === 'apparel') {
+          const awn = pid === 'apparel' ? '#e6c15a' : '#d64545';
+          for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, i / 6, (i + 1) / 6, 0.56, 0.74, i % 2 ? '#ffffff' : awn);
+        } else if (pid === 'cake') {
+          faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.56, 0.66, '#f9dbe9');
+        }
       }
-      isoBox(ctx, x + 0.2, y + 0.14, x + 0.32, y + 0.28, 34, { top: '#7c3a2d', left: '#b0604c', right: '#9c4a3a' });
-      const chTop = project(x + 0.26, y + 0.21);
-      for (let i = 0; i < 3; i++) {
-        const ph = ((now / 1500) + i / 3 + x * 0.13) % 1;
-        ctx.globalAlpha = 0.38 * (1 - ph);
-        circle(chTop.x + ph * 12, chTop.y - 34 - ph * 20, 4 + ph * 7, ['#eef2f6', '#dfe6ee', '#f6f8fa'][i % 3]);
+      faceQuad(ctx, box.rightFace, 0.62, 0.92, 0.04, 0.5, '#7a4a33');
+      // per-product props
+      if (pid === 'toys' || pid === 'cake') bunting(ctx, project(x + 0.2, y + 0.82), project(x + 0.8, y + 0.82), rs);
+      if (pid === 'electronics') roofDish(ctx, box.topCenter, rs, now, x);
+      if (pid === 'furniture') billboard(ctx, box.topCenter.x, box.topCenter.y - 11 * rs, 30 * rs, 12 * rs, shadeHex(color, 0.6), prodEmoji, rs);
+      if (CRATE_DOT[pid]) {
+        const cp = project(x + 0.19, y + 0.94);
+        isoBox(ctx, x + 0.08, y + 0.9, x + 0.3, y + 0.99, 4.5, { top: '#c89a5b', left: '#9c6b3a', right: '#7d522b' });
+        circle(cp.x - 3 * rs, cp.y - 7 * rs, 2.6 * rs, CRATE_DOT[pid]);
       }
-      ctx.globalAlpha = 1;
+      ctx.font = Math.round(15 * rs) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, box.topCenter.x, box.topCenter.y + 1); // company logo painted on the roof
+    } else {
+      // factory: industry roof silhouette + corporate colour + chimney smoke + product furniture
+      const FROOF: Record<string, string> = { flour: 'gable', bread: 'gable', cake: 'gable', cheese: 'gable', apparel: 'gable', lumber: 'saw', fabric: 'saw', steel: 'saw', tools: 'saw', circuit: 'saw', plastic: 'saw' };
+      const roof = FROOF[pid] || 'flat';
+      const h = 20 + (roof === 'saw' ? 3 : 0);
+      const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, h, { top: shadeHex(color, 1.24), left: shadeHex(color, 0.94), right: shadeHex(color, 0.66) });
+      const tc = box.topCenter;
+      if (roof === 'gable') pitchedRoof(ctx, box.top, 7 * rs, shadeHex(color, 1.12), shadeHex(color, 0.84), shadeHex(color, 1.3));
+      else if (roof === 'saw') sawtoothRoof(ctx, box.top, 4, 8 * rs, shadeHex(color, 1.14), '#bfe0f0');
+      else {
+        roofParapet(ctx, box.top, 3.5 * rs, shadeHex(color, 1.05), shadeHex(color, 0.72));
+        polyFill(ctx, box.top.map((p: any) => ({ x: tc.x + (p.x - tc.x) * 0.6, y: tc.y + (p.y - tc.y) * 0.6 - 1.5 * rs })), 'rgba(255,255,255,.18)');
+      }
+      smoker(ctx, 0.2, 0.14, 34, true, now, x);
+      if (pid === 'steel') {
+        smoker(ctx, 0.76, 0.14, 27, true, now, x + 3);
+        const chTop2 = project(x + 0.26, y + 0.21);
+        for (let i = 0; i < 4; i++) {
+          const fl = hash01(x * 13 + i * 7 + Math.floor(now / 130));
+          ctx.globalAlpha = 0.5 + fl * 0.5;
+          circle(chTop2.x + (hash01(i * 31 + x) - 0.5) * 8 * rs, chTop2.y - 36 * rs - fl * 8 * rs, (1.2 + fl * 1.4) * rs, '#ffb35c');
+        }
+        ctx.globalAlpha = 1;
+      }
       faceWindows(ctx, box.leftFace, 3, 1, x * 17 + y * 7, pid === 'steel' ? '#ffb35c' : '#ffe9a8');
       faceWindows(ctx, box.rightFace, 3, 1, x * 29 + y * 11, pid === 'steel' ? '#ffb35c' : '#ffe9a8');
       faceQuad(ctx, box.leftFace, 0.4, 0.6, 0, 0.42, '#5d4a33');
+      faceQuad(ctx, box.leftFace, 0.06, 0.94, 0.82, 0.97, shadeHex(color, 0.7));
+      faceText(ctx, box.leftFace, 0.5, 0.895, 0.46365, prodEmoji, 10 * rs, '#ffffff');
       switch (pid) {
         case 'flour':
           isoBox(ctx, x + 0.78, y + 0.3, x + 0.95, y + 0.5, 27, { top: '#e8edf2', left: '#c3cedd', right: '#9fb0c4' });
@@ -617,50 +816,18 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
             ctx.restore();
           }
           break;
-        case 'steel':
-          for (let i = 0; i < 4; i++) {
-            const fl = hash01(x * 13 + i * 7 + Math.floor(now / 130));
-            ctx.globalAlpha = 0.5 + fl * 0.5;
-            circle(chTop.x + (hash01(i * 31 + x) - 0.5) * 8 * rs, chTop.y - 36 * rs - fl * 8 * rs, (1.2 + fl * 1.4) * rs, '#ffb35c');
-          }
-          ctx.globalAlpha = 1;
-          break;
         case 'plastic':
           isoBox(ctx, x + 0.6, y + 0.08, x + 0.79, y + 0.29, 15, { top: '#d7e6ee', left: '#aebfd2', right: '#8aa2ba' });
           isoBox(ctx, x + 0.79, y + 0.2, x + 0.96, y + 0.4, 12, { top: '#d7e6ee', left: '#aebfd2', right: '#8aa2ba' });
           break;
-        case 'circuit':
-        case 'electronics': {
-          ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1.4, 2 * rs);
-          ctx.beginPath(); ctx.moveTo(tc.x, tc.y); ctx.lineTo(tc.x, tc.y - 11 * rs); ctx.stroke();
-          ctx.fillStyle = '#d7dee8';
-          ctx.beginPath(); ctx.arc(tc.x + 5 * rs, tc.y - 11 * rs, 6 * rs, -0.4, 2.2); ctx.lineTo(tc.x + 5 * rs, tc.y - 11 * rs); ctx.closePath(); ctx.fill();
-          circle(tc.x, tc.y - 12 * rs, 1.8 * rs, Math.sin(now / 400 + x) > 0 ? '#ff4757' : '#ffb3b0');
+        case 'circuit': case 'electronics':
+          roofDish(ctx, tc, rs, now, x);
           break;
-        }
-        case 'cake':
-        case 'toys': {
-          const e0 = box.top[3], e1 = box.top[2];
-          const flagCols = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#f78c6b'];
-          ctx.strokeStyle = 'rgba(60,50,40,.6)'; ctx.lineWidth = Math.max(1, 1.2 * rs);
-          ctx.beginPath();
-          for (let i = 0; i <= 5; i++) {
-            const tt = i / 5;
-            const px = e0.x + (e1.x - e0.x) * tt, py = e0.y + (e1.y - e0.y) * tt + Math.sin(tt * Math.PI) * 5 * rs;
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          ctx.stroke();
-          for (let i = 0; i < 5; i++) {
-            const tt = (i + 0.5) / 5;
-            const px = e0.x + (e1.x - e0.x) * tt, py = e0.y + (e1.y - e0.y) * tt + Math.sin(tt * Math.PI) * 5 * rs;
-            const fw = 6 * rs;
-            polyFill(ctx, [{ x: px - fw / 2, y: py }, { x: px + fw / 2, y: py }, { x: px, y: py + 6 * rs }], flagCols[i % flagCols.length]);
-          }
+        case 'cake': case 'toys':
+          bunting(ctx, box.top[3], box.top[2], rs);
           break;
-        }
-        case 'bread':
-        case 'apparel': {
-          const awnCol = pid === 'apparel' ? '#7b5ea7' : '#d64545';
+        case 'bread': case 'apparel': {
+          const awnCol = pid === 'apparel' ? '#e6c15a' : '#ffffff';
           for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, 0.3 + i * 0.07, 0.3 + (i + 1) * 0.07, 0.52, 0.72, i % 2 ? '#ffffff' : awnCol);
           break;
         }
@@ -674,32 +841,20 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
           isoBox(ctx, x + 0.07, y + 0.69, x + 0.24, y + 0.8, 10, { top: '#4a5768', left: '#3d4756', right: '#2e3742' });
           break;
         case 'furniture':
+          faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.08, 0.55, '#cfe8ff');
+          billboard(ctx, tc.x, tc.y - 13 * rs, 30 * rs, 13 * rs, shadeHex(color, 0.72), prodEmoji, rs);
+          break;
         case 'autos':
           faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.08, 0.55, '#cfe8ff');
           faceQuad(ctx, box.rightFace, 0.08, 0.92, 0.08, 0.55, '#a8c8e8');
-          billboard(ctx, tc.x, tc.y - 13 * rs, 30 * rs, 13 * rs, shadeHex(color, 0.72), prodEmoji, rs);
+          billboard(ctx, tc.x, tc.y - 13 * rs, 32 * rs, 13 * rs, shadeHex(color, 0.72), prodEmoji, rs);
           break;
       }
-    } else {
-      // store: pitched roofs for most shops, signature awning + sign in corporate colour; showroom keeps full glass
-      const isShowroom = rf.type === 'Showroom';
-      if (!isShowroom && ['bread', 'cheese', 'cake', 'furniture', 'apparel'].includes(pid)) {
-        pitchedRoof(ctx, box.top, 6 * rs, shadeHex(color, 1.12), shadeHex(color, 0.85), shadeHex(color, 1.28));
-      }
-      faceQuad(ctx, box.rightFace, 0.06, 0.94, 0.8, 1.0, shadeHex(color, 0.8));
-      faceText(ctx, box.rightFace, 0.5, 0.9, -0.46365, prodEmoji, 9 * rs, '#ffffff');
-      if (isShowroom) {
-        faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.06, 0.6, '#cfe8ff');
-        faceQuad(ctx, box.rightFace, 0.08, 0.5, 0.06, 0.6, '#a8c8e8');
-      } else {
-        for (let i = 0; i < 8; i++) faceQuad(ctx, box.leftFace, i / 8, (i + 1) / 8, 0.52, 0.76, i % 2 ? '#ffffff' : shadeHex(color, 0.85));
-        faceQuad(ctx, box.leftFace, 0.22, 0.78, 0.06, 0.48, '#bfe3ff');
-      }
-      faceQuad(ctx, box.rightFace, 0.62, 0.9, 0.05, 0.5, '#8a4a33');
+      ctx.font = Math.round(15 * rs) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, box.topCenter.x, box.topCenter.y + 1); // company logo painted on the roof
     }
-    ctx.font = Math.round(15 * rs) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(emoji, box.topCenter.x, box.topCenter.y + 1); // company logo painted on the roof
-  }  if (!opts?.skipLabel) {
+  }
+  if (!opts?.skipLabel) {
   ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const shortName = rivalName.split(' ')[0];
   let lbl = shortName + ' · ' + (rf.productId ? S.P[rf.productId].name : rf.type);
@@ -712,50 +867,141 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
   ctx.restore();
 }
 
-/** Background local building occupying a plot (bought out when a company builds there). */
+/** Background local building occupying a plot (bought out when a company builds there).
+    Several archetypes per kind (hash-varied) so town blocks feel hand-built, not stamped. */
 export function drawNeutralBuilding(ctx: any, neu: NeutralPlot, now: number): void {
   bindCtx(ctx);
   const { x, y } = neu;
-  const c = project(x + 0.5, y + 0.5);
-  const fv = project(x + 1, y + 1);
   const rs = fitScale() * getZoom();
   const h = hash01(x * 7 + y * 13 + neu.cityId * 3);
+  const h2 = hash01(x * 31 + y * 17 + neu.cityId * 5 + 9);
+  const h3 = hash01(x * 53 + y * 11 + neu.cityId * 7 + 3);
   ctx.save();
-  ctx.fillStyle = 'rgba(20,35,25,.22)';
   if (neu.kind === 'house') {
-    const bodies = ['#e8dcc8', '#d9c8a9', '#cfd8dc', '#e3cdb4'];
-    const roofs = ['#b0604c', '#7a8a9a', '#a37a4a', '#5d7a6a'];
-    const bi = Math.floor(h * 4) % 4;
-    const box = isoBox(ctx, x + 0.24, y + 0.26, x + 0.78, y + 0.78, 9, { top: roofs[bi], left: bodies[bi], right: shadeHex(bodies[bi], 0.85) });
-    pitchedRoof(ctx, box.top, 5 * rs, roofs[bi], shadeHex(roofs[bi], 0.85), bodies[bi]);
-    faceQuad(ctx, box.leftFace, 0.42, 0.6, 0, 0.4, '#7a4a2b');
+    const PAL = [
+      { body: '#efe4cf', roof: '#b0604c' }, { body: '#d9e3ea', roof: '#5f7891' },
+      { body: '#e6d4b8', roof: '#7a8a5a' }, { body: '#f0dfd3', roof: '#96566b' },
+      { body: '#dfe7d5', roof: '#6f6256' }, { body: '#e9dcc9', roof: '#4f7a8a' },
+    ];
+    const pal = PAL[Math.floor(h * PAL.length) % PAL.length];
+    const v = Math.floor(h2 * 4) % 4;
+    if (v === 0) { // gable cottage + chimney + windows
+      const box = isoBox(ctx, x + 0.25, y + 0.28, x + 0.76, y + 0.78, 8, { top: pal.roof, left: pal.body, right: shadeHex(pal.body, 0.82) });
+      pitchedRoof(ctx, box.top, 5.5 * rs, pal.roof, shadeHex(pal.roof, 0.82), pal.body);
+      faceQuad(ctx, box.leftFace, 0.42, 0.6, 0, 0.42, '#7a4a2b');
+      faceQuad(ctx, box.leftFace, 0.12, 0.3, 0.3, 0.68, '#9fd3eb');
+      faceQuad(ctx, box.rightFace, 0.16, 0.38, 0.3, 0.66, '#9fd3eb');
+      isoBox(ctx, x + 0.58, y + 0.26, x + 0.66, y + 0.34, 13, { top: '#6e5a50', left: '#9a8174', right: '#7d675c' });
+    } else if (v === 1) { // two-storey townhouse with hip roof, two window rows
+      const box = isoBox(ctx, x + 0.26, y + 0.28, x + 0.74, y + 0.76, 13, { top: pal.roof, left: shadeHex(pal.body, 1.02), right: shadeHex(pal.body, 0.8) });
+      hipRoof(ctx, box.top, 4 * rs, shadeHex(pal.roof, 1.05), shadeHex(pal.roof, 0.8), shadeHex(pal.roof, 0.9), shadeHex(pal.roof, 0.95));
+      faceWindows(ctx, box.leftFace, 2, 2, x * 13 + y);
+      faceWindows(ctx, box.rightFace, 2, 2, x * 7 + y);
+      faceQuad(ctx, box.leftFace, 38 / 100, 0.6, 0, 0.28, '#7a4a2b');
+    } else if (v === 2) { // modern flat-roof house with parapet terrace + glazing
+      const box = isoBox(ctx, x + 0.22, y + 0.26, x + 0.78, y + 0.78, 8, { top: '#cfd4d9', left: pal.body, right: shadeHex(pal.body, 0.84) });
+      roofParapet(ctx, box.top, 3.2 * rs, shadeHex('#cfd4d9', 0.86), shadeHex('#cfd4d9', 0.68));
+      faceQuad(ctx, box.leftFace, 0.12, 0.68, 0.14, 0.82, '#a8d6ee');
+      faceQuad(ctx, box.leftFace, 0.72, 0.88, 0, 0.78, '#6f5a49');
+      faceQuad(ctx, box.rightFace, 0.16, 0.62, 0.18, 0.8, '#92c4e0');
+      polyFill(ctx, box.top.map(p => ({ x: box.topCenter.x + (p.x - box.topCenter.x) * 0.55, y: box.topCenter.y + (p.y - box.topCenter.y) * 0.55 - 1.2 * rs })), '#7cb56f');
+    } else { // hip-roof bungalow with porch line
+      const box = isoBox(ctx, x + 0.27, y + 0.3, x + 0.76, y + 0.78, 7, { top: pal.roof, left: pal.body, right: shadeHex(pal.body, 0.82) });
+      hipRoof(ctx, box.top, 5 * rs, pal.roof, shadeHex(pal.roof, 0.82), pal.roof, pal.roof);
+      faceQuad(ctx, box.leftFace, 0.3, 0.72, 0.28, 0.72, '#9fd3eb');
+      faceQuad(ctx, box.leftFace, 0.4, 0.62, 0, 0.32, '#7a4a2b');
+    }
   } else if (neu.kind === 'shop') {
-    const accs = ['#d64545', '#2a9d8f', '#e8873a', '#7b5ea7'];
-    const acc = accs[Math.floor(h * 4) % 4];
-    const box = isoBox(ctx, x + 0.16, y + 0.22, x + 0.86, y + 0.86, 10, { top: acc, left: '#f2ead8', right: '#d8cbb2' });
-    faceQuad(ctx, box.rightFace, 0.06, 0.94, 0.8, 1.0, acc);
-    for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, i / 6, (i + 1) / 6, 0.52, 0.72, i % 2 ? '#ffffff' : acc);
-    faceQuad(ctx, box.leftFace, 0.2, 0.8, 0.08, 0.46, '#bfe3ff');
+    const STYLES = [
+      { wall: '#f1e7d3', acc: '#d64545' }, { wall: '#e7eef2', acc: '#2a9d8f' }, { wall: '#f4ead8', acc: '#e8873a' },
+      { wall: '#ece4f2', acc: '#7b5ea7' }, { wall: '#eef0e4', acc: '#3a78e8' }, { wall: '#f3e4e0', acc: '#c0392b' },
+    ];
+    const st = STYLES[Math.floor(h * STYLES.length) % STYLES.length];
+    const v = Math.floor(h2 * 3) % 3;
+    const box = isoBox(ctx, x + 0.17, y + 0.24, x + 0.85, y + 0.86, v === 1 ? 12 : 10, { top: shadeHex(st.acc, 1.05), left: st.wall, right: shadeHex(st.wall, 0.82) });
+    roofParapet(ctx, box.top, 2.6 * rs, st.acc, shadeHex(st.acc, 0.74));
+    faceQuad(ctx, box.rightFace, 0.06, 0.94, 0.82, 0.97, shadeHex(st.acc, 0.78));
+    faceQuad(ctx, box.leftFace, 0.1, 0.9, 0.08, 0.52, '#bfe3ff');
+    if (v === 0) {
+      for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, i / 6, (i + 1) / 6, 0.55, 0.74, i % 2 ? '#ffffff' : st.acc);
+    } else if (v === 1) {
+      billboard(ctx, box.topCenter.x, box.topCenter.y - 8 * rs, 26 * rs, 11 * rs, st.acc, '🛍️', rs);
+    } else {
+      faceQuad(ctx, box.leftFace, 0.78, 0.93, 0.1, 0.48, '#7a4a33');
+    }
+    faceQuad(ctx, box.rightFace, 0.64, 0.9, 0.04, 0.5, '#7a4a33');
   } else if (neu.kind === 'office') {
-    const box = isoBox(ctx, x + 0.22, y + 0.24, x + 0.8, y + 0.8, 20, { top: '#8fa3b8', left: '#b9c4d6', right: '#93a5ba' });
-    faceWindows(ctx, box.leftFace, 3, 3, x * 3 + y * 7);
-    faceWindows(ctx, box.rightFace, 3, 3, x * 11 + y * 5);
+    const GLASS = [
+      { left: '#b9cdec', right: '#8ea9c9' },
+      { left: '#c2d6c9', right: '#93b0a1' },
+      { left: '#d4c9d9', right: '#a799b3' },
+    ];
+    const g = GLASS[Math.floor(h * GLASS.length) % GLASS.length];
+    const v = Math.floor(h2 * 2) % 2;
+    const hh = v === 0 ? 19 : 24;
+    const box = isoBox(ctx, x + 0.22, y + 0.25, x + 0.8, y + 0.82, hh, { top: '#8b99ab', left: g.left, right: g.right });
+    if (v === 0) {
+      roofParapet(ctx, box.top, 2.4 * rs, '#9fadbd', '#7c8999');
+      isoBox(ctx, x + 0.32, y + 0.36, x + 0.5, y + 0.5, 4, { top: '#c5ced8', left: '#aeb9c6', right: '#93a0af' });
+      faceWindows(ctx, box.leftFace, 3, 3, x * 3 + y * 7);
+      faceWindows(ctx, box.rightFace, 3, 3, x * 11 + y * 5);
+    } else {
+      isoBox(ctx, x + 0.32, y + 0.35, x + 0.7, y + 0.72, hh + 7, { top: '#a4b2c2', left: '#c5d5e8', right: '#96abc2' });
+      const tp = project(x + 0.51, y + 0.53);
+      ctx.strokeStyle = '#6b7686'; ctx.lineWidth = Math.max(1, 1.6 * rs);
+      ctx.beginPath(); ctx.moveTo(tp.x, tp.y - (hh + 7) * rs); ctx.lineTo(tp.x, tp.y - (hh + 17) * rs); ctx.stroke();
+      circle(tp.x, tp.y - (hh + 18) * rs, 1.8 * rs, '#e63946');
+      faceWindows(ctx, box.leftFace, 3, 4, x * 3 + y * 7);
+      faceWindows(ctx, box.rightFace, 3, 4, x * 11 + y * 5);
+    }
   } else {
-    const box = isoBox(ctx, x + 0.3, y + 0.3, x + 0.72, y + 0.74, 30, { top: '#74808e', left: '#9aa5b5', right: '#7d8898' });
-    isoBox(ctx, x + 0.38, y + 0.38, x + 0.66, y + 0.68, 36, { top: '#8fa3b8', left: '#aeb9c9', right: '#93a5ba' });
-    faceWindows(ctx, box.leftFace, 2, 4, x * 5 + y * 3);
+    const GLASS = ['#9fb3d0', '#a9c2c0', '#bdb4cf', '#c4cbd6'];
+    const gcol = GLASS[Math.floor(h * GLASS.length) % GLASS.length];
+    const hh = 26 + Math.floor(h2 * 12);
+    const box = isoBox(ctx, x + 0.3, y + 0.32, x + 0.73, y + 0.76, hh, { top: '#7b8898', left: gcol, right: '#7d8898' });
+    faceWindows(ctx, box.leftFace, 2, 5, x * 5 + y * 3 + Math.floor(G.game.day / 14));
+    faceWindows(ctx, box.rightFace, 2, 5, x * 9 + y * 7 + Math.floor(G.game.day / 14));
+    isoBox(ctx, x + 0.38, y + 0.4, x + 0.66, y + 0.68, hh + 8, { top: '#8fa3b8', left: '#aeb9c9', right: '#93a5ba' });
+    const tp = project(x + 0.52, y + 0.54);
+    if (h3 < 0.55) {
+      ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1, 1.6 * rs);
+      ctx.beginPath(); ctx.moveTo(tp.x, tp.y - (hh + 8) * rs); ctx.lineTo(tp.x, tp.y - (hh + 22) * rs); ctx.stroke();
+      circle(tp.x, tp.y - (hh + 23) * rs, 2 * rs, Math.sin(now / 500 + x) > 0 ? '#ff4757' : '#ffb3ba');
+    } else {
+      isoBox(ctx, x + 0.44, y + 0.46, x + 0.6, y + 0.62, hh + 13, { top: '#cbd5e1', left: '#9aa8ba', right: '#7f8ea2' });
+    }
   }
   ctx.restore();
 }
 
 /** Floating nameplate pill (drawn in the labels pass, always on top of buildings). */
-function drawLabelPill(ctx: any, cx: number, cy: number, text: string, accent: string): number {
-  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const w = Math.min(130, ctx.measureText(text).width + 16);
-  ctx.fillStyle = 'rgba(10,15,25,.35)'; roundRect(cx - w / 2 + 1.5, cy - 6.5, w, 17, 8); ctx.fill();
-  ctx.fillStyle = 'rgba(18,24,38,.88)'; roundRect(cx - w / 2, cy - 8.5, w, 17, 8); ctx.fill();
-  ctx.fillStyle = accent; ctx.fillRect(cx - w / 2 + 1.5, cy - 6.5, 4, 13);
-  ctx.fillStyle = '#ffffff'; ctx.fillText(text, cx + 2, cy + 0.5);
+// Placed label rectangles (per frame) so nameplates never pile up on each other.
+interface LabelRect { x0: number; y0: number; x1: number; y1: number }
+let labelRects: LabelRect[] = [];
+export function resetLabelRects(): void { labelRects = []; }
+function rectsOverlap(a: LabelRect, b: LabelRect, pad = 2): boolean {
+  return a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.y0 < b.y1 + pad && a.y1 > b.y0 - pad;
+}
+/** Modern nameplate pill with accent dot and pointer notch. Returns width (0 if skipped by decluttering). */
+function drawLabelPill(ctx: any, cx: number, cy: number, text: string, accent: string, opts?: { force?: boolean; highlight?: boolean; small?: boolean }): number {
+  const fsz = opts?.small ? 10 : 11;
+  ctx.font = '700 ' + fsz + 'px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(text).width;
+  const w = Math.ceil(tw + 26), h = opts?.small ? 16 : 18;
+  const rect: LabelRect = { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 + 5 };
+  if (!opts?.force && labelRects.some(r => rectsOverlap(r, rect))) return 0;
+  labelRects.push(rect);
+  const hi = !!opts?.highlight;
+  // pointer notch
+  polyFill(ctx, [{ x: cx - 4.5, y: cy + h / 2 - 1.5 }, { x: cx + 4.5, y: cy + h / 2 - 1.5 }, { x: cx, y: cy + h / 2 + 5 }], hi ? '#f6a821' : 'rgba(13,22,38,.92)');
+  ctx.fillStyle = hi ? '#fff4d6' : 'rgba(13,22,38,.92)';
+  roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fill();
+  ctx.strokeStyle = hi ? '#f6a821' : 'rgba(255,255,255,.22)'; ctx.lineWidth = hi ? 1.6 : 1; ctx.stroke();
+  circle(cx - w / 2 + 9, cy, 3.2, accent);
+  ctx.fillStyle = hi ? '#3a2700' : '#ffffff';
+  ctx.font = '700 ' + fsz + 'px "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx - w / 2 + 17, cy + 0.5, w - 21);
   return w;
 }
 function drawWarnBadge(ctx: any, x: number, y: number, now: number, glyph: string): void {
@@ -777,22 +1023,26 @@ export function drawPlayerLabel(ctx: any, f: Facility, now: number): void {
   else if (f.kind === 'store' && G.game.day > 2 && (f.stockQty < 5 || f.stockoutDays >= 2)) warn = '⚠';
   else if (f.kind === 'factory' && f.lastProduced === 0 && G.game.day > 3) warn = '⚠';
   const lv = f.up.capacity + f.up.quality + f.up.advertising + f.up.automation;
+  const isSel = f.id === G.selectedFacilityId;
+  const priority = isSel || !!(G.hoverTile && G.hoverTile.x === x && G.hoverTile.y === y);
   if (f.kind === 'media') { // mast buildings: nameplate stays at ground level, mast rises behind it
     const fv = project(x + 1, y + 1);
-    const w = drawLabelPill(ctx, fv.x, fv.y + 9, lbl, '#fca311');
-    if (lv > 0) { ctx.fillStyle = '#ffd23f'; for (let i = 0; i < Math.min(lv, 8); i++) { ctx.beginPath(); ctx.arc(fv.x - (Math.min(lv, 8) - 1) * 4 + i * 8, fv.y - 3, 2.4, 0, 7); ctx.fill(); } }
+    const w = drawLabelPill(ctx, fv.x, fv.y + 9, lbl, '#fca311', { force: priority, highlight: isSel });
+    if (!w) return;
+    if (lv > 0) { ctx.fillStyle = isSel ? '#c97a00' : '#ffd23f'; for (let i = 0; i < Math.min(lv, 8); i++) { ctx.beginPath(); ctx.arc(fv.x - (Math.min(lv, 8) - 1) * 4 + i * 8, fv.y - 3, 2.4, 0, 7); ctx.fill(); } }
     return;
   }
   let hgt = 13;
   if (f.kind === 'primary') hgt = 16;
-  else if (f.kind === 'factory') hgt = 20 + f.up.capacity * 2 + (['flour', 'bread', 'cake', 'lumber', 'furniture', 'fabric', 'apparel'].includes(f.productId || '') ? 7 : 0);
+  else if (f.kind === 'factory') hgt = 22 + f.up.capacity * 2 + (['saw', 'gable'].includes(FACTORY_ROOF_FOR(f.productId || '')) ? 8 : 0);
   else if (f.kind === 'store') hgt = (f.type === 'Showroom' ? 17 : 13) + (!f.type.includes('Showroom') && ['bread', 'cheese', 'cake', 'furniture', 'apparel'].includes(f.productId || '') ? 6 : 0);
-  else if (f.kind === 'realestate') hgt = f.type === 'Office Building' ? 61 : f.type === 'Condo Development' ? 34 : 52;
-  else if (f.kind === 'support') hgt = 13;
+  else if (f.kind === 'realestate') hgt = f.type === 'Office Building' ? 84 : f.type === 'Condo Development' ? 36 : 54;
+  else if (f.kind === 'support') hgt = f.type === 'R&D Lab' ? 30 : 46;
   const c = project(x + 0.5, y + 0.5);
   const ly = c.y - hgt * fitScale() * getZoom() - 10;
-  const w = drawLabelPill(ctx, c.x, ly, lbl, '#fca311');
-  if (lv > 0) { ctx.fillStyle = '#ffd23f'; for (let i = 0; i < Math.min(lv, 8); i++) { ctx.beginPath(); ctx.arc(c.x - (Math.min(lv, 8) - 1) * 4 + i * 8, ly - 12, 2.4, 0, 7); ctx.fill(); } }
+  const w = drawLabelPill(ctx, c.x, ly, lbl, '#fca311', { force: priority, highlight: isSel });
+  if (!w) return;
+  if (lv > 0) { ctx.fillStyle = isSel ? '#c97a00' : '#ffd23f'; for (let i = 0; i < Math.min(lv, 8); i++) { ctx.beginPath(); ctx.arc(c.x - (Math.min(lv, 8) - 1) * 4 + i * 8, ly - 12, 2.4, 0, 7); ctx.fill(); } }
   if (warn) drawWarnBadge(ctx, c.x + w / 2 + 9, ly, now, warn);
 }
 export function drawRivalLabel(ctx: any, rf: RivalFacility, color: string, rivalName: string): void {
@@ -806,5 +1056,6 @@ export function drawRivalLabel(ctx: any, rf: RivalFacility, color: string, rival
   let lbl = shortName + ' · ' + (rf.productId ? S.P[rf.productId].name : rf.type);
   if (lbl.length > 18) lbl = lbl.slice(0, 17) + '…';
   const c = project(x + 0.5, y + 0.5);
-  drawLabelPill(ctx, c.x, c.y - hgt * fitScale() * getZoom() - 10, lbl, color);
+  // rival labels are decluttered: drawn only when they do not collide with existing labels
+  drawLabelPill(ctx, c.x, c.y - hgt * fitScale() * getZoom() - 10, lbl, color, { force: false, small: true });
 }

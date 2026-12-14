@@ -170,8 +170,10 @@ export function renderAll() {
 
 export function initPanels() {
   const syncJumpOffset = () => {
-    const nav = $('jumpNav');
-    if (nav) document.documentElement.style.setProperty('--jumpOffset', (74 + nav.offsetHeight + 8) + 'px');
+    const bar = $('topbar'), nav = $('jumpNav');
+    const topH = bar ? Math.round(bar.getBoundingClientRect().height) : 74;
+    document.documentElement.style.setProperty('--topbarH', topH + 'px');
+    if (nav) document.documentElement.style.setProperty('--jumpOffset', (topH + nav.offsetHeight + 8) + 'px');
   };
   syncJumpOffset();
   requestAnimationFrame(syncJumpOffset);
