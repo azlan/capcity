@@ -21,7 +21,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   build(s, 'Mine', 'iron', 4, 1); build(s, 'TV Station', null, 5, 2); build(s, 'Apartment Building', null, 6, 2); build(s, 'R&D Lab', null, 7, 2);
   s.citiesUnlocked = 2; // unlock Portside before building there (locked-city guard)
   build(s, 'Store', 'bread', 6, 4, 1);
-  S.buyResearch(s, 'bread');
+  S.startResearch(s, 'bread');
   S.takeLoan(s);
   for (let d = 0; d < 400; d++) {
     S.simulateDay(s);
@@ -74,9 +74,9 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   const s = S.createState(); s.cash = 20000000;
   const st = build(s, 'Store', 'bread', 6, 4); st.up.capacity = 2; st.price = 4.2;
   build(s, 'Mine', 'copper', 3, 3);
-  S.buyResearch(s, 'cheese'); S.unlockCity(s, 1);
+  S.startResearch(s, 'cheese'); S.unlockCity(s, 1);
   S.tradeStock(s, s.rivals[0].id, 50000, 'buy');
-  for (let i = 0; i < 15; i++) S.simulateDay(s);
+  for (let i = 0; i < 35; i++) S.simulateDay(s); // cheese research (30d) completes within the window
   const reloaded = JSON.parse(JSON.stringify(s)); S.ensurePhase2State(reloaded);
   assert.strictEqual(reloaded.cash, s.cash);
   assert.strictEqual(reloaded.day, s.day);
@@ -309,10 +309,18 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   assert.strictEqual(S.researchCost(s, 'bread'), 153360, 'bread Lv1 research cost');
   assert.strictEqual(S.researchCost(s, 'autos'), 802800, 'autos Lv1 research cost');
   const cash0 = s.cash;
-  assert.strictEqual(S.buyResearch(s, 'bread').ok, true);
-  assert.strictEqual(Math.round(cash0 - s.cash), 153360, 'buyResearch deducts the quoted cost');
+  assert.strictEqual(S.startResearch(s, 'bread').ok, true);
+  assert.strictEqual(Math.round(cash0 - s.cash), 153360, 'startResearch deducts the quoted cost upfront');
+  assert.strictEqual(s.tech.bread || 0, 0, 'not instant: tech unchanged while researching');
+  assert.strictEqual(s.research.bread.daysLeft, 30, 'Lv1 takes 30 days');
+  assert.strictEqual(S.startResearch(s, 'bread').ok, false, 'second concurrent project for same product rejected');
+  for (let i = 0; i < 30; i++) S.simulateDay(s);
+  assert.strictEqual(s.tech.bread, 1, 'Lv1 completes after 30 days');
+  assert.strictEqual(s.research.bread, undefined, 'project cleared on completion');
   assert.strictEqual(S.researchCost(s, 'bread'), 337392, 'bread Lv2 research cost (x2.2)');
-  console.log('19 research costs OK (bread Lv1 $153,360 / Lv2 $337,392, autos Lv1 $802,800)');
+  assert.strictEqual(S.startResearch(s, 'bread').ok, true);
+  assert.strictEqual(s.research.bread.daysLeft, 60, 'Lv2 takes 60 days');
+  console.log('19 timed research OK (bread Lv1 $153,360/30d, Lv2 $337,392/60d, autos Lv1 $802,800)');
 }
 
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

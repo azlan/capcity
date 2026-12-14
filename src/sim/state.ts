@@ -22,7 +22,7 @@ export interface PlayerStock { sharesOut: number; ownedShares: number; price: nu
 export interface GameState {
   day: number; cash: number; debt: number; facilities: Facility[];
   pool: Record<string, PoolSlot>; brand: Record<string, { awareness: number; loyalty: number }>;
-  rivals: Rival[]; tech: Record<string, number>; citiesUnlocked: number;
+  rivals: Rival[]; tech: Record<string, number>; research: Record<string, { targetLevel: number; daysLeft: number; totalDays: number }>; citiesUnlocked: number;
   neutrals: NeutralPlot[]; ownedLand: OwnedPlot[];
   mediaRevenueTotal?: number; rentRevenueTotal?: number; playerStock: PlayerStock;
   macro: number; macroLabel: string; supplyFactor: number; supplyLabel: string; supplyByProduct: Record<string, number>;
@@ -69,7 +69,7 @@ export function createState(): GameState {
     day: 1, cash: 7500000, debt: 0,
     facilities: [], pool, brand,
     rivals,
-    tech: {}, citiesUnlocked: 1, mediaRevenueTotal: 0, rentRevenueTotal: 0,
+    tech: {}, research: {}, citiesUnlocked: 1, mediaRevenueTotal: 0, rentRevenueTotal: 0,
     playerStock: { sharesOut: 100000, ownedShares: 100000, price: 75, prevPrice: 75 },
     macro: 1.0, macroLabel: 'Steady growth',
     supplyFactor: 1.0, supplyLabel: '', supplyByProduct: {},
@@ -277,6 +277,8 @@ export function nextId() { return 'f' + (uid++); }
 export const _unusedEnsureMarker = 0;
 export function ensurePhase2State(s: GameState): GameState {
   if (!s.tech) s.tech = {};
+  if (!s.research) s.research = {};
+  Object.keys(s.research).forEach(k => { const pr = s.research[k]; if (!pr || typeof pr.daysLeft !== 'number' || !isFinite(pr.daysLeft) || pr.daysLeft < 0) delete s.research[k]; });
   if (!s.citiesUnlocked) s.citiesUnlocked = 1;
   if (!s.playerStock) s.playerStock = { sharesOut: 100000, ownedShares: 100000, price: Math.max(1, (s.cash || 7500000) / 100000), prevPrice: 75 };
   s.playerStock.prevPrice = s.playerStock.prevPrice || s.playerStock.price;

@@ -67,7 +67,7 @@ export function renderMarket() {
       '<span><span class="mkt-share" style="display:block"><div style="width:' + Math.min(100, st.share) + '%"></div></span></span>' +
       '<span class="mkt-num">' + st.share + '% · ' + stores.length + '🏪</span></div>' +
       '<div class="muted" style="margin:-2px 0 4px">your stock ' + fmt(G.game.pool[p.id].qty + stores.reduce((a, f) => a + f.stockQty, 0)) + 'u · rival from ' + fmtPrice(rivalMin) + ' · ref ' + fmtPrice(p.refPrice) +
-      (((G.game.tech || {})[p.id] || 0) >= 3 ? ' · 🔬 Lv3 MAX' : ' <button class="mini-btn" data-research="' + p.id + '">🔬 Research Lv' + (((G.game.tech || {})[p.id] || 0) + 1) + ' · ' + fmt$(S.researchCost(G.game, p.id)) + '</button>') + '</div>';
+      (() => { const lvl = (G.game.tech || {})[p.id] || 0; const act = (G.game.research || {})[p.id]; if (lvl >= 3) return ' · 🔬 Lv3 MAX'; if (act) return ' <button class="mini-btn" disabled>🔬 Lv' + act.targetLevel + ' · ' + Math.ceil(act.daysLeft) + 'd left</button>'; return ' <button class="mini-btn" data-research="' + p.id + '">🔬 Research Lv' + (lvl + 1) + ' · ' + fmt$(S.researchCost(G.game, p.id)) + ' · ' + (30 * (lvl + 1)) + 'd</button>'; })() + '</div>';
   }).join('');
   $('marketTable').innerHTML = rows;
 }
@@ -191,8 +191,8 @@ $('cityTabs').addEventListener('click', ev => {
 $('marketTable').addEventListener('click', ev => {
   const b = (ev.target as any).closest('[data-research]');
   if (!b) return;
-  const r = S.buyResearch(G.game, b.dataset.research);
-  toast(r.ok ? '🔬 Research complete! Quality up, production cheaper for that product.' : '⚠️ ' + r.reason, r.ok ? 'good' : 'bad');
+  const r = S.startResearch(G.game, b.dataset.research);
+  toast(r.ok ? (r.message || '🔬 Research started.') : '⚠️ ' + (r.reason || 'Research failed'), r.ok ? 'good' : 'bad');
   if (r.ok) renderAll();
 });
 $('stocksList').addEventListener('click', ev => {

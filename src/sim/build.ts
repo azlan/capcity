@@ -97,16 +97,22 @@ export function researchCost(s: GameState, productId: string): number {
   const p = P[productId];
   return Math.round(180000 * Math.pow(2.2, lvl) * (0.7 + (p ? p.refPrice / 250 : 1))); // rescaled economy: base + divisor both x10 (pacing preserved)
 }
-export function buyResearch(s: GameState, productId: string): ActionResult {
+export const RESEARCH_DAYS_PER_LEVEL = 30; // Lv1 = 30d, Lv2 = 60d, Lv3 = 90d
+export function startResearch(s: GameState, productId: string): ActionResult {
   ensurePhase2State(s);
+  const lvl = s.tech[productId] || 0;
+  if (lvl >= RESEARCH_MAX) return { ok: false, reason: 'Already maxed (Lv3)' };
+  if (s.research[productId]) return { ok: false, reason: 'Research already in progress for ' + P[productId].name + ' (' + Math.ceil(s.research[productId].daysLeft) + 'd left)' };
   const cost = researchCost(s, productId);
   if (!isFinite(cost)) return { ok: false, reason: 'Already maxed (Lv3)' };
   if (s.cash < cost) return { ok: false, reason: 'Not enough cash for research' };
   s.cash -= cost;
-  s.tech[productId] = (s.tech[productId] || 0) + 1;
-  s.notices.push({ text: '🔬 Research breakthrough: ' + P[productId].name + ' is now Lv' + s.tech[productId] + ' (+quality, cheaper production).', kind: 'good' });
-  return { ok: true };
+  const days = RESEARCH_DAYS_PER_LEVEL * (lvl + 1);
+  s.research[productId] = { targetLevel: lvl + 1, daysLeft: days, totalDays: days };
+  s.notices.push({ text: '🔬 Research started: ' + P[productId].name + ' Lv' + (lvl + 1) + ' (' + days + ' days, $' + Math.round(cost).toLocaleString() + ' paid upfront).', kind: 'good' });
+  return { ok: true, message: '🔬 Research started: ' + P[productId].name + ' Lv' + (lvl + 1) + ' — completes in ' + days + ' days.' };
 }
+export const buyResearch = startResearch; // back-compat alias
 export function cityUnlockCost(s: GameState, cityId: number): number { return (CITIES[cityId] || {}).unlockCost || 0; }
 export function unlockCity(s: GameState, cityId: number): ActionResult {
   ensurePhase2State(s);

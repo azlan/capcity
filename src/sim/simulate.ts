@@ -36,6 +36,17 @@ export function simulateDay(s: GameState): void {
     if (Math.abs(nf - 1) < 0.01) delete s.supplyByProduct[k]; else s.supplyByProduct[k] = nf;
   });
 
+  // ---- 0b. Research projects progress (complete at 0 days left) ----
+  Object.keys(s.research || {}).forEach(pid => {
+    const pr = s.research[pid];
+    pr.daysLeft -= 1;
+    if (pr.daysLeft <= 0) {
+      s.tech[pid] = pr.targetLevel;
+      delete s.research[pid];
+      s.notices.push({ text: '🔬 Research breakthrough: ' + P[pid].name + ' is now Lv' + pr.targetLevel + ' (+quality, cheaper production).', kind: 'good' });
+    }
+  });
+
   // ---- 1. Primary production ----
   s.facilities.filter(f => f.kind === 'primary').forEach(f => {
     const cap = capacityOf(s, f);

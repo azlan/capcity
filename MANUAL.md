@@ -62,7 +62,7 @@ Everything is a chain: **primary producers → factories → stores**.
 Daily sales per store depend on:
 
 - **Price** vs. the reference price shown in the panel (cheaper = more share, pricier = more margin). Necessities (bread) shrug off high prices; luxuries (electronics, autos) don't.
-- **Quality** — from factory Quality upgrades, input quality, and per-product **Research** (Market shares panel, Lv1–3: +quality, cheaper production).
+- **Quality** — from factory Quality upgrades, input quality, and per-product **Research** (Market shares panel, Lv1–3 taking 30/60/90 days per level, paid upfront: +quality, cheaper production).
 - **Brand** — Advertising upgrades build awareness (it decays without ads); owning **media** (Newspaper/Radio/TV) boosts all your brands and makes ads stronger, plus earns daily ad revenue.
 - **Foot traffic** of the store's plot, and your **share vs. the 3 rival corporations** (Titan Goods price-cutter, Nova Products innovator, OldMoney brand monopolist), who react to your prices weekly.
 
