@@ -316,7 +316,7 @@ export function simulateDay(s: GameState): void {
   }
   if (!s.won && netWorth(s) >= WIN_NET_WORTH) {
     s.won = true;
-    s.notices.push({ text: '🏆 TYCOON! Net worth $50M reached on Day ' + s.day + ' (' + monthName(s.day) + '). Keep playing in sandbox mode or start a faster run!', kind: 'good' });
+    s.notices.push({ text: '🏆 TYCOON! Net worth $250M reached on Day ' + s.day + ' (' + monthName(s.day) + '). Keep playing in sandbox mode or start a faster run!', kind: 'good' });
   }
 }
 
@@ -365,7 +365,7 @@ function checkMilestones(s: GameState): void {
   if (has('factory') && s.facilities.some(f => f.kind === 'factory' && f.producedTotal > 200)) milestone(s, 'factory', 'Your factory is humming (200+ units made).', 80000);
   if (has('primary')) milestone(s, 'integrated', 'Vertical integration started: you own production of raw materials!', 80000);
   if (s.facilities.some(f => (f.lastShare || 0) >= 30)) milestone(s, 'share30', '30% market share in a product. The giants noticed you.', 150000);
-  if (netWorth(s) >= 12000000) milestone(s, 'nw12', 'Net worth $12M — a serious corporation now.', 250000);
+  if (netWorth(s) >= 48000000) milestone(s, 'nw12', 'Net worth $48M — a serious corporation now.', 1000000);
   if (s.stats.bestDayProfit >= 80000) milestone(s, 'bigday', 'Best day profit $80k+. Money is compounding.', 200000);
   if (s.facilities.length >= 8) milestone(s, 'fleet8', '8 facilities operating. Time for a second look at automation (COO upgrades).', 120000);
   if (s.facilities.some(f => f.kind === 'media')) milestone(s, 'media1', 'Media empire started! Your brands get a halo boost and the station earns daily.', 150000);
@@ -389,11 +389,11 @@ export function questList(s: GameState): Quest[] {
     { id: 'q4', text: 'Integrate: build a Farm / Mine / Forestry', done: hasPrimary },
     { id: 'q5', text: 'Reach $250k lifetime sales', done: s.stats.totalSales > 250000 },
     { id: 'q6', text: 'Hit 30% share in any product', done: Object.values(s.productStats).some(v => v.share >= 30) },
-    { id: 'q7', text: 'Net worth $12M', done: netWorth(s) >= 12000000 },
+    { id: 'q7', text: 'Net worth $48M', done: netWorth(s) >= 48000000 },
     { id: 'q7b', text: '⭐ Buy a rival’s shares (Stocks panel)', done: (s.rivals || []).some(r => r.sharesOwned > 0 || r.takenOver) },
     { id: 'q7c', text: '⭐ Research any product to Lv1 (Market panel)', done: Object.values(s.tech || {}).some(v => v >= 1) },
     { id: 'q7d', text: '⭐ Own a Media outlet or Property building', done: s.facilities.some(f => f.kind === 'media' || f.kind === 'realestate') },
     { id: 'q7e', text: '⭐ Expand to Portside ($150k) or Hillcrest ($300k)', done: (s.citiesUnlocked || 1) > 1 },
-    { id: 'q8', text: '🏆 WIN: Net worth $50M' + (s.won ? ' — done!' : ''), done: s.won, final: true },
+    { id: 'q8', text: '🏆 WIN: Net worth $250M' + (s.won ? ' — done!' : ''), done: s.won, final: true },
   ];
 }

@@ -157,7 +157,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
     }
     return total;
   };
-  assert(salesAt(25) > salesAt(200), 'cheap sells more'); // rescaled economy: bread ref is $38; $200 is demand-limited, $25 hits the cap
+  assert(salesAt(25) > salesAt(1000), 'cheap sells more'); // rescaled economy: bread ref is $38; $25 hits the 760/day cap, $1000 is demand-limited
   console.log('9 elasticity OK');
 }
 
@@ -165,8 +165,8 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 {
   const s = S.createState(); s.cash = -600000;
   S.simulateDay(s); assert(s.gameOver, 'bankrupt below -500k');
-  const w = S.createState(); w.cash = 49000000; S.simulateDay(w); assert(!w.won);
-  const w2 = S.createState(); w2.cash = 51000000; S.simulateDay(w2); assert(w2.won);
+  const w = S.createState(); w.cash = 240000000; S.simulateDay(w); assert(!w.won); // $240M + $1M nw12 milestone reward still < $250M
+  const w2 = S.createState(); w2.cash = 251000000; S.simulateDay(w2); assert(w2.won);
   console.log('10 bankruptcy/win thresholds OK');
 }
 
@@ -307,7 +307,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 {
   const s = S.createState();
   assert.strictEqual(S.researchCost(s, 'bread'), 153360, 'bread Lv1 research cost');
-  assert.strictEqual(S.researchCost(s, 'autos'), 802800, 'autos Lv1 research cost');
+  assert.strictEqual(S.researchCost(s, 'autos'), 1098000, 'autos Lv1 research cost');
   const cash0 = s.cash;
   assert.strictEqual(S.startResearch(s, 'bread').ok, true);
   assert.strictEqual(Math.round(cash0 - s.cash), 153360, 'startResearch deducts the quoted cost upfront');
@@ -320,7 +320,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   assert.strictEqual(S.researchCost(s, 'bread'), 337392, 'bread Lv2 research cost (x2.2)');
   assert.strictEqual(S.startResearch(s, 'bread').ok, true);
   assert.strictEqual(s.research.bread.daysLeft, 60, 'Lv2 takes 60 days');
-  console.log('19 timed research OK (bread Lv1 $153,360/30d, Lv2 $337,392/60d, autos Lv1 $802,800)');
+  console.log('19 timed research OK (bread Lv1 $153,360/30d, Lv2 $337,392/60d, autos Lv1 $1,098,000)');
 }
 
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

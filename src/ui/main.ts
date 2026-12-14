@@ -134,7 +134,7 @@ function tick() {
   if (G.game.day % 10 === 0 && Date.now() - lastSaveAtMs >= 60000) saveGame(false); // autosave at most 1x/min real time (crash cover); F5/manual saves are immediate
   if (!G.endShown && G.game.won) {
     G.endShown = true;
-    showEnd('🏆 You are a Tycoon!', 'Net worth $50M reached on Day ' + G.game.day + ' (' + S.monthName(G.game.day) + '). ' +
+    showEnd('🏆 You are a Tycoon!', 'Net worth $250M reached on Day ' + G.game.day + ' (' + S.monthName(G.game.day) + '). ' +
       'Lifetime sales ' + fmt$(G.game.stats.totalSales) + ' · best day profit ' + fmt$(G.game.stats.bestDayProfit) + '. Keep playing in sandbox mode, or start a faster run and beat your day count!');
   }
   if (!G.endShown && G.game.gameOver) {

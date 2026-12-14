@@ -1,6 +1,6 @@
 # CAPCITY — Manual
 
-A business-empire tycoon. Build supply chains, outsell rival corporations, and grow your company to **$50M net worth**. Go bankrupt (cash below −$50k) and it's game over.
+A business-empire tycoon. Build supply chains, outsell rival corporations, and grow your company to **$250M net worth**. Go bankrupt (cash below −$50k) and it's game over.
 
 > In-game shortcut version: click **❓ Help** in the top bar.
 
