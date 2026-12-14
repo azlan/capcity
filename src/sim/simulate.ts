@@ -18,11 +18,18 @@ function weightOf(price: number, quality: number, brandF: number, elasticity: nu
        * Math.pow(refPrice / Math.max(0.01, price), elasticity)
        * brandF;
 }
+// Mean-1 triangular daily jitter in [1-spread, 1+spread] (average of 3 uniforms).
+function dailyJitter(spread: number): number {
+  return 1 + ((Math.random() + Math.random() + Math.random()) / 3 - 0.5) * 2 * spread;
+}
+// Mon..Sun retail footfall (average exactly 1.0): quiet Mondays, strong Saturdays.
+const WEEKDAY_RETAIL = [0.90, 0.94, 0.98, 1.00, 1.05, 1.16, 0.97];
 
 export function simulateDay(s: GameState): void {
   if (s.gameOver) return;
   ensurePhase2State(s);
   s.day += 1;
+  const weekday = (((s.day - 1) % 7) + 7) % 7;
   const dayProfitStart = s.cash;
 
   // trends / macro decay
@@ -50,7 +57,7 @@ export function simulateDay(s: GameState): void {
   // ---- 1. Primary production ----
   s.facilities.filter(f => f.kind === 'primary').forEach(f => {
     const cap = capacityOf(s, f);
-    let qty = cap * seasonFactorFor(f.productId!, s.day) * (1 + 0.06 * f.up.automation);
+    let qty = cap * seasonFactorFor(f.productId!, s.day) * (1 + 0.06 * f.up.automation) * dailyJitter(0.15); // weather / yield variation
     if (typeof f.reserve === 'number' && isFinite(f.reserve)) {
       qty = Math.min(qty, f.reserve);
       f.reserve -= qty;
@@ -71,7 +78,7 @@ export function simulateDay(s: GameState): void {
   // ---- 2. Factories ----
   s.facilities.filter(f => f.kind === 'factory').forEach(f => {
     const p = P[f.productId!];
-    const want = capacityOf(s, f);
+    const want = capacityOf(s, f) * dailyJitter(0.12); // daily run-rate (staffing, downtime, rush orders)
     // how much can we make from pool + (optionally) market?
     let limiting = want, inputCostTotal = 0, inputQualitySum = 0, inputQtySum = 0, bought = 0;
     Object.keys(p.recipe!.inputs).forEach(inp => {
@@ -162,6 +169,7 @@ export function simulateDay(s: GameState): void {
       if (cid === 2 && (p.id === 'autos' || p.id === 'electronics')) cityDemand *= 1.35; // Hillcrest loves big-ticket
       if (s.trends[p.id]) cityDemand *= s.trends[p.id].factor;
       cityDemand *= 1 + (s.day - 1) * 0.0004; // slow city growth
+      cityDemand *= WEEKDAY_RETAIL[weekday] * dailyJitter(0.22); // weekly rhythm + daily market shock
       let rivalWeight = 0;
       s.rivals.forEach(r => {
         if (r.takenOver) return;
@@ -180,8 +188,8 @@ export function simulateDay(s: GameState): void {
       aggPlayerW += playerWeight; aggTotalW += totalW;
     stores.forEach((f, i) => {
       const share = totalW > 0 ? storeWeights[i] / totalW : 0;
-      let want = cityDemand * share;
-      const cap = capacityOf(s, f);
+      let want = cityDemand * share * dailyJitter(0.08); // per-store footfall / conversion today
+      const cap = capacityOf(s, f) * dailyJitter(0.10); // effective throughput varies (staffing, queues, deliveries)
       want = Math.min(want, cap);
       const sold = Math.floor(Math.min(want, f.stockQty));
       f.lastSold = sold; f.lastShare = cityDemand > 0 ? Math.round(sold / cityDemand * 1000) / 10 : 0;
@@ -246,7 +254,7 @@ export function simulateDay(s: GameState): void {
   s.facilities.forEach(f => {
     const opt = ALL_BUILD.find(o => o.type === f.type && o.product === f.productId!);
     let u = opt ? opt.upkeep : 100;
-    u *= 1 + 0.12 * (f.up.capacity + f.up.quality + f.up.automation);
+    u *= (1 + 0.12 * (f.up.capacity + f.up.quality + f.up.automation)) * dailyJitter(0.08); // utilities, repairs and overtime vary day to day
     u += f.up.advertising * 110; // ad spend
     upkeep += u;
   });

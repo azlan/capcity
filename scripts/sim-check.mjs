@@ -334,4 +334,20 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   console.log('20 share price anchoring OK (price $' + s.playerStock.price.toFixed(0) + ', mcap $' + Math.round(mcap).toLocaleString() + ' vs equity $' + Math.round(eq).toLocaleString() + ')');
 }
 
+// 20. Daily sales/profit vary day to day (weekday rhythm + demand/footfall/production jitter)
+{
+  const s = S.createState(); s.cash = 50000000; // afford the prime centre buyout
+  const f = build(s, 'Store', 'bread', 12, 9);
+  const salesSeries = [];
+  for (let i = 0; i < 42; i++) {
+    S.simulateDay(s);
+    if (i >= 5) salesSeries.push(s.stats.lastDaySales);
+  }
+  const distinct = new Set(salesSeries).size;
+  const spreadOK = Math.max(...salesSeries) > Math.min(...salesSeries) * 1.12;
+  assert(distinct >= 8, 'daily sales should take many values, got ' + distinct + ': ' + salesSeries.join(','));
+  assert(spreadOK, 'daily sales spread too flat: min ' + Math.min(...salesSeries) + ' max ' + Math.max(...salesSeries));
+  console.log('20 daily variation OK (distinct ' + distinct + '/37 days, min $' + Math.min(...salesSeries).toLocaleString() + ', max $' + Math.max(...salesSeries).toLocaleString() + ')');
+}
+
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');
