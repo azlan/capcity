@@ -57,7 +57,19 @@
   </section>
 
   <aside id="sidebar">
-    <section class="card quest-card">
+    <section class="card" id="jumpNav">
+      <h2>🧭 Jump to</h2>
+      <div class="jumpbtns">
+        <button data-jump="secGoals">🎯 Goals</button>
+        <button data-jump="selectedCard">🔍 Selected</button>
+        <button data-jump="secBuild">🏗️ Build</button>
+        <button data-jump="secMarket">📊 Market</button>
+        <button data-jump="secStocks">📈 Stocks</button>
+        <button data-jump="secRivals">🦖 Rivals</button>
+        <button data-jump="secNews">📰 News</button>
+      </div>
+    </section>
+    <section class="card quest-card" id="secGoals">
       <h2>🎯 Next goal</h2>
       <div id="nextQuest">Build a Store</div>
       <div id="questList"></div>
@@ -71,7 +83,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="secBuild">
       <h2>🏗️ Build <button id="btnQuick" class="btn gold small">⚡ Quick-start: Bread chain</button></h2>
       <div id="buildFilters">
         <button data-filter="all" class="active">All</button>
@@ -85,23 +97,23 @@
       <div id="buildGrid"></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="secMarket">
       <h2>📊 Market shares</h2>
       <div id="marketTable"></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="secStocks">
       <h2>📈 Stocks &amp; takeovers</h2>
       <div id="stocksList"></div>
       <p class="muted">Own 50%+ of a rival to unlock a hostile takeover. Dividends pay monthly on shares you hold.</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="secRivals">
       <h2>🦖 Rival corporations</h2>
       <div id="rivalsList"></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="secNews">
       <h2>📰 City news</h2>
       <ul id="newsList"></ul>
     </section>

@@ -142,6 +142,12 @@ export function renderAll() {
 }
 
 export function initPanels() {
+  document.querySelectorAll('[data-jump]').forEach((b: any) => {
+    b.addEventListener('click', () => {
+      const el = document.getElementById(b.dataset.jump);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
 // ---------- Build palette events ----------
 $('buildGrid').addEventListener('click', ev => {
   const card = (ev.target as any).closest('[data-build]');
