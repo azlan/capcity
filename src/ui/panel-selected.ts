@@ -4,6 +4,11 @@ import { $, fmt$, fmtPrice, fmt, PROD_EMOJI } from './format.js';
 import { toast } from './feedback.js';
 import { renderAll } from './panels.js';
 
+let sliderHeld = false;
+export function isSliderHeld(): boolean { return sliderHeld; }
+window.addEventListener('pointerup', () => { sliderHeld = false; });
+window.addEventListener('pointercancel', () => { sliderHeld = false; });
+
 export function pips(level, max) {
   let s = '';
   for (let i = 0; i < max; i++) s += i < level ? '●' : '○';
@@ -118,6 +123,8 @@ export function renderSelected() {
 
   const slider = $('priceSlider');
   if (slider) {
+    slider.addEventListener('pointerdown', () => { sliderHeld = true; });
+    slider.addEventListener('pointerup', () => { sliderHeld = false; });
     slider.addEventListener('input', () => {
       f.price = parseFloat(slider.value);
       $('priceVal').textContent = fmtPrice(f.price) + '/u (ref ' + fmtPrice(prod.refPrice) + ')';

@@ -3,27 +3,36 @@ import type { GameState } from '../sim/index.js';
 
 export const SAVE_KEY = 'capcity-save-v1';
 
-function loadState(): any {
+function backupSave(raw: string): void { try { localStorage.setItem(SAVE_KEY + '.bak', raw); } catch { /* ignore */ } }
+function loadState(): { state: any; rev: number } | null {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const s = JSON.parse(raw);
-    if (!s || !Array.isArray(s.facilities) || !s.pool) return null;
-    s.facilities.forEach((f, i) => { f.id = 'fx' + Date.now().toString(36) + '_' + i; });
-    s.salePops = [];
-    S.ensurePhase2State(s);
-    return s;
-  } catch (e) { return null; }
+    let parsed: any;
+    try { parsed = JSON.parse(raw); } catch { backupSave(raw); return null; }
+    const isEnvelope = parsed && typeof parsed === 'object' && 'state' in parsed && 'rev' in parsed;
+    const st = isEnvelope ? parsed.state : parsed;
+    const rev = isEnvelope ? (parsed.rev || 0) : 0;
+    if (!st || !Array.isArray(st.facilities) || !st.pool) { backupSave(raw); return null; }
+    st.facilities.forEach((f: any, i: number) => { f.id = 'fx' + Date.now().toString(36) + '_' + i; });
+    st.salePops = [];
+    S.ensurePhase2State(st);
+    if (typeof st.cash !== 'number' || !isFinite(st.cash) || typeof st.day !== 'number' || !st.pool.wheat) { backupSave(raw); return null; }
+    return { state: st, rev };
+  } catch (e) { if (raw) backupSave(raw); return null; }
 }
 
+const loadedSave = loadState();
 export interface UiState {
-  game: GameState; speedIdx: number; selectedBuildIdx: number | null;
+  game: GameState; saveRev: number; speedIdx: number; selectedBuildIdx: number | null;
   selectedFacilityId: string | null; selectedTile: { x: number; y: number } | null;
   hoverTile: { x: number; y: number } | null; buildFilter: string; currentCity: number;
-  lastTickAt: number; endShown: boolean; pops: { px: number; py: number; text: string; born: number }[];
+  lastTickAt: number; endShown: boolean; pops: { facilityId: string; text: string; born: number }[];
 }
 export const G: UiState = {
-  game: loadState() || S.createState(),
+  game: loadedSave ? loadedSave.state : S.createState(),
+  saveRev: loadedSave ? loadedSave.rev : 0,
   speedIdx: 1,
   selectedBuildIdx: null,
   selectedFacilityId: null,

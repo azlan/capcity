@@ -5,21 +5,45 @@ import { toast, addNews, processNotices } from './feedback.js';
 import { draw, cancelPlacing } from './map.js';
 import { project } from './iso.js';
 import { renderHeader, renderQuests, renderBuild, renderMarket, renderRivals, renderStocks, renderCityTabs, renderAll, initPanels } from './panels.js';
-import { renderSelected } from './panel-selected.js';
+import { renderSelected, isSliderHeld } from './panel-selected.js';
 
 const SPEEDS = [0, 650, 260, 110];
 
 let lastSaveAtMs = 0;
+let saveWarned = false;
+function storedRev(): number {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return 0;
+    const p = JSON.parse(raw);
+    return p && typeof p === 'object' && 'state' in p ? (p.rev || 0) : 0;
+  } catch { return 0; }
+}
 function saveGame(showToast) {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(G.game));
+    if (storedRev() > G.saveRev) { // another tab saved newer progress: refuse to clobber it
+      if (!saveWarned) { saveWarned = true; toast('⚠️ Another tab saved newer progress — this tab will not overwrite it. Reload to continue from the newer save.', 'bad'); }
+      return;
+    }
+    const rev = G.saveRev + 1;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ rev, savedAt: Date.now(), state: G.game }));
+    G.saveRev = rev;
     lastSaveAtMs = Date.now();
     if (showToast) toast('💾 Game saved. Come back any time — Load is automatic.', 'good');
   } catch (e) { toast('Could not save: storage unavailable.', 'bad'); }
 }
 
 // Save on unload (F5 / tab close) so a casual refresh never loses progress since the last autosave (pagehide also covers bfcache/mobile).
-const saveOnUnload = () => { if (Date.now() - lastSaveAtMs > 1000) saveGame(false); };
+let lastUnloadAtMs = 0;
+const saveOnUnload = () => { const n = Date.now(); if (n - lastUnloadAtMs > 1000) { lastUnloadAtMs = n; saveGame(false); } };
+window.addEventListener('storage', (ev: any) => {
+  if (ev.key !== SAVE_KEY || !ev.newValue) return;
+  try {
+    const p = JSON.parse(ev.newValue);
+    const rev = p && typeof p === 'object' && 'state' in p ? (p.rev || 0) : 0;
+    if (rev > G.saveRev && !saveWarned) { saveWarned = true; toast('⚠️ Another tab saved newer progress — reload the page to load it.', 'bad'); }
+  } catch { /* ignore malformed */ }
+});
 window.addEventListener('beforeunload', saveOnUnload);
 window.addEventListener('pagehide', saveOnUnload);
 
@@ -47,6 +71,8 @@ $('btnReset').addEventListener('click', () => {
   localStorage.removeItem(SAVE_KEY);
   G.game = S.createState();
   G.selectedFacilityId = null; G.selectedTile = null; G.endShown = false;
+  G.currentCity = 0; G.buildFilter = 'all';
+  document.querySelectorAll('#buildFilters button').forEach((x: any) => x.classList.toggle('active', x.dataset.filter === 'all'));
   cancelPlacing();
   $('newsList').innerHTML = '';
   addNews('🏙️ A new CEO takes over CapCity Tools Ltd. Starting cash $750,000. Good luck!', 'info');
@@ -58,7 +84,14 @@ $('btnReset').addEventListener('click', () => {
 $('btnHelp').addEventListener('click', () => $('helpModal').classList.remove('hidden'));
 $('btnHelpClose').addEventListener('click', () => $('helpModal').classList.add('hidden'));
 $('helpModal').addEventListener('click', (ev: any) => { if (ev.target === $('helpModal')) $('helpModal').classList.add('hidden'); });
-$('btnEndContinue').addEventListener('click', () => $('endModal').classList.add('hidden'));
+$('btnEndContinue').addEventListener('click', () => {
+  $('endModal').classList.add('hidden');
+  if (G.game.gameOver) { // bailout: forgiving the overdraft lets a bankrupt company actually continue
+    G.game.gameOver = false;
+    if (G.game.cash < 0) G.game.cash = 0;
+    toast('🛟 Bailout! Creditors forgave the overdraft — you are back at $0 cash. Trade carefully.', 'good');
+  }
+});
 $('btnEndRestart').addEventListener('click', () => $('btnReset').click());
 
 document.addEventListener('keydown', ev => {
@@ -91,12 +124,11 @@ function tick() {
   Object.keys(byFac).slice(0, 8).forEach(id => {
     const f = G.game.facilities.find(v => v.id === id);
     if (!f || (f.cityId || 0) !== G.currentCity) return;
-    const c = project(f.x + 0.5, f.y + 0.5);
-    G.pops.push({ px: c.x, py: c.y - 18, text: '+' + fmt$(byFac[id].amount), born: now });
+    G.pops.push({ facilityId: id, text: '+' + fmt$(byFac[id].amount), born: now });
   });
   if (G.pops.length > 40) G.pops = G.pops.slice(-40);
   processNotices();
-  const dragging = document.activeElement && document.activeElement.id === 'priceSlider';
+  const dragging = isSliderHeld();
   renderHeader(); renderQuests(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs();
   if (!dragging) renderSelected(); else renderBuild();
   if (G.game.day % 10 === 0 && Date.now() - lastSaveAtMs >= 60000) saveGame(false); // autosave at most 1x/min real time (crash cover); F5/manual saves are immediate
@@ -110,15 +142,21 @@ function tick() {
     showEnd('💸 Bankrupt', 'The creditors shut you down on Day ' + G.game.day + '. Final net worth ' + fmt$(S.netWorth(G.game)) + ', lifetime sales ' + fmt$(G.game.stats.totalSales) + '. Tip: integrate early, advertise, and never let cash go far below zero — loans are for expanding winners, not rescuing losers.');
   }
 }
+let loopErrorShown = false;
+function reportLoopError(e: any): void {
+  if (!loopErrorShown) { loopErrorShown = true; console.error(e); toast('⚠️ Internal error (game continues) — see console. Consider 💾 Save + reload.', 'bad'); }
+}
 function loop(now) {
-  const interval = SPEEDS[G.speedIdx];
-  if (interval > 0 && now - G.lastTickAt >= interval && !G.game.gameOver) {
-    G.lastTickAt = now;
-    tick();
-  }
+  try {
+    const interval = SPEEDS[G.speedIdx];
+    if (interval > 0 && now - G.lastTickAt >= interval && !G.game.gameOver) {
+      G.lastTickAt = now;
+      tick();
+    }
+  } catch (e) { reportLoopError(e); }
   requestAnimationFrame(drawNow);
 }
-function drawNow(t) { draw(t); requestAnimationFrame(loop); } // single rAF chain: loop -> drawNow -> loop
+function drawNow(t) { try { draw(t); } catch (e) { reportLoopError(e); } requestAnimationFrame(loop); } // single rAF chain: loop -> drawNow -> loop
 
 initPanels();
 
@@ -131,6 +169,10 @@ if (G.game.facilities.length === 0 && G.game.day === 1) {
 }
 renderAll();
 draw(performance.now()); // paint immediately (also helps headless screenshots)
+if (G.game.gameOver && !G.endShown) { // loaded a bankrupt save: explain instead of a silent frozen board
+  G.endShown = true;
+  showEnd('💸 Bankrupt', 'This saved company went bankrupt on Day ' + G.game.day + '. Final net worth ' + fmt$(S.netWorth(G.game)) + '. Click Keep playing for a bailout back to $0 cash, or start over with New game.');
+}
 requestAnimationFrame(loop);
 setTimeout(() => toast('👋 Tip: hit ⚡ Quick-start to build a whole Bread chain instantly, then experiment!', null), 600);
 if (new URLSearchParams(location.search).has('quick')) { $('btnQuick').click(); setSpeed(3); draw(performance.now()); } // demo link: ?quick=1

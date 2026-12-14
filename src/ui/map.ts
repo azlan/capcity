@@ -15,13 +15,16 @@ const ctx = canvas.getContext('2d');
 bindCtx(ctx);
 
 let userZoomed = false;
+let cssW = 960, cssH = 720, dprScale = 1;
 export function resizeCanvas(): void {
   const rect = canvas.getBoundingClientRect();
+  if (rect.width < 1 || rect.height < 1) return;
+  cssW = Math.round(rect.width); cssH = Math.round(rect.height);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
-  if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) {
-    canvas.width = w; canvas.height = h; setCanvasSize(w, h);
-  }
+  const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  dprScale = w / cssW;
+  setCanvasSize(cssW, cssH);
 }
 resizeCanvas();
 window.addEventListener('resize', () => { resizeCanvas(); if (!userZoomed) { resetCamera(); syncZoomLabel(); } });
@@ -178,6 +181,7 @@ function drawRivalHQ(x: number, y: number, i: number): void {
 
 // ---------- Main draw ----------
 export function draw(now: number): void {
+  ctx.setTransform(dprScale, 0, 0, dprScale, 0, 0); // camera/drawing in CSS px; backing store is DPR-scaled
   // backdrop ground
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
   grad.addColorStop(0, '#7d9b6d'); grad.addColorStop(1, '#5c7a52');
@@ -330,14 +334,17 @@ export function draw(now: number): void {
   // sale popups as pills
   G.pops = G.pops.filter(p => now - p.born < 1300);
   G.pops.forEach(p => {
+    const f = G.game.facilities.find(v => v.id === p.facilityId);
+    if (!f || (f.cityId || 0) !== G.currentCity) return; // reproject per-frame: pops follow pan/zoom/city
     const age = (now - p.born) / 1300;
+    const c = project(f.x + 0.5, f.y + 0.5);
     ctx.save();
     ctx.globalAlpha = 1 - age * age;
     ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const wdt = ctx.measureText(p.text).width + 18, yy = p.py - age * 36;
+    const wdt = ctx.measureText(p.text).width + 18, yy = c.y - 18 - age * 36;
     ctx.fillStyle = 'rgba(11,94,47,.92)';
-    roundRect(p.px - wdt / 2, yy - 11, wdt, 22, 11); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.fillText(p.text, p.px, yy + 1);
+    roundRect(c.x - wdt / 2, yy - 11, wdt, 22, 11); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillText(p.text, c.x, yy + 1);
     ctx.restore();
   });
 }
@@ -345,8 +352,8 @@ export function draw(now: number): void {
 // ---------- Pointer interaction ----------
 function canvasTile(ev: any): { x: number; y: number } | null {
   const rect = canvas.getBoundingClientRect();
-  const px = (ev.clientX - rect.left) / rect.width * canvas.width;
-  const py = (ev.clientY - rect.top) / rect.height * canvas.height;
+  const px = (ev.clientX - rect.left) / rect.width * cssW;
+  const py = (ev.clientY - rect.top) / rect.height * cssH;
   const g = unproject(px, py);
   const x = Math.floor(g.x), y = Math.floor(g.y);
   if (x < 0 || y < 0 || x >= S.MAP_W || y >= S.MAP_H) return null;
@@ -375,15 +382,15 @@ function syncZoomLabel(): void {
   const el = $('zoomLabel');
   if (el) el.textContent = Math.round(getZoom() * 100) + '%';
 }
-$('btnZoomIn').addEventListener('click', () => { userZoomed = true; setZoom(getZoom() * 1.25, canvas.width / 2, canvas.height / 2); syncZoomLabel(); });
-$('btnZoomOut').addEventListener('click', () => { userZoomed = true; setZoom(getZoom() / 1.25, canvas.width / 2, canvas.height / 2); syncZoomLabel(); });
+$('btnZoomIn').addEventListener('click', () => { userZoomed = true; setZoom(getZoom() * 1.25, cssW / 2, cssH / 2); syncZoomLabel(); });
+$('btnZoomOut').addEventListener('click', () => { userZoomed = true; setZoom(getZoom() / 1.25, cssW / 2, cssH / 2); syncZoomLabel(); });
 $('btnZoomReset').addEventListener('click', () => { userZoomed = false; resetCamera(); syncZoomLabel(); });
 canvas.addEventListener('wheel', (ev: any) => {
   ev.preventDefault();
   if (ev.deltaY === 0) return;
   const rect = canvas.getBoundingClientRect();
-  const px = (ev.clientX - rect.left) / rect.width * canvas.width;
-  const py = (ev.clientY - rect.top) / rect.height * canvas.height;
+  const px = (ev.clientX - rect.left) / rect.width * cssW;
+  const py = (ev.clientY - rect.top) / rect.height * cssH;
   userZoomed = true;
   setZoom(getZoom() * (ev.deltaY < 0 ? 1.12 : 1 / 1.12), px, py); // anchor: grid point under the pointer stays put
   syncZoomLabel();
@@ -392,6 +399,8 @@ let dragStart: { x: number; y: number; panX: number; panY: number; moved: boolea
 let suppressClick = false;
 canvas.addEventListener('pointerdown', (ev: any) => {
   if (ev.pointerType !== 'mouse') return;
+  suppressClick = false;
+  try { canvas.setPointerCapture(ev.pointerId); } catch { /* synthetic pointers may not be capturable */ }
   const pan = getPan();
   dragStart = { x: ev.clientX, y: ev.clientY, panX: pan.x, panY: pan.y, moved: false };
 });
@@ -400,15 +409,18 @@ canvas.addEventListener('pointermove', (ev: any) => {
   const rect = canvas.getBoundingClientRect();
   if (Math.hypot(ev.clientX - dragStart.x, ev.clientY - dragStart.y) > 5) dragStart.moved = true;
   if (dragStart.moved) {
-    setPan(dragStart.panX + (ev.clientX - dragStart.x) / rect.width * canvas.width,
-           dragStart.panY + (ev.clientY - dragStart.y) / rect.height * canvas.height);
+    setPan(dragStart.panX + (ev.clientX - dragStart.x) / rect.width * cssW,
+           dragStart.panY + (ev.clientY - dragStart.y) / rect.height * cssH);
     canvas.style.cursor = 'grabbing';
   }
 });
-canvas.addEventListener('pointerup', () => {
+const endDrag = () => {
   if (dragStart?.moved) { suppressClick = true; canvas.style.cursor = G.selectedBuildIdx !== null ? 'crosshair' : ''; }
   dragStart = null;
-});
+};
+canvas.addEventListener('pointerup', endDrag);
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', () => { dragStart = null; });
 
 function tryBuildAt(x: number, y: number): void {
   const opt = S.ALL_BUILD[G.selectedBuildIdx!];

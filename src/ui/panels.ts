@@ -20,6 +20,7 @@ export function renderHeader() {
   function fountainBadge() {
     let h = '';
     Object.keys(G.game.trends).forEach(k => { h += '<span class="trend-badge">📈 ' + S.P[k].name + ' +' + Math.round((G.game.trends[k].factor - 1) * 100) + '% (' + G.game.trends[k].daysLeft + 'd)</span> '; });
+    Object.entries(G.game.supplyByProduct || {}).forEach(([pid, fct]) => { h += '<span class="trend-badge">🚚 ' + (S.P[pid] ? S.P[pid].name : pid) + ' ×' + fct.toFixed(2) + '</span> '; });
     if (G.game.supplyFactor > 1.08) h += '<span class="trend-badge">🚚 Wholesale ×' + G.game.supplyFactor.toFixed(2) + '</span>';
     return h;
   }
@@ -206,8 +207,8 @@ export function findEmptyTile(prefer) {
     if (!facilityAt(x, y) && !isRivalTile(x, y)) empties.push({ x, y });
   }
   if (!empties.length) return null;
-  if (prefer === 'busy') empties.sort((a, b) => S.trafficAt(b.x, b.y) - S.trafficAt(a.x, a.y));
-  else if (prefer === 'quiet') empties.sort((a, b) => (a.x + (S.MAP_H - 1 - a.y)) - (b.x + (S.MAP_H - 1 - b.y)) || S.trafficAt(a.x, a.y) - S.trafficAt(b.x, b.y)); // cluster SW for supply chains
+  if (prefer === 'busy') empties.sort((a, b) => S.trafficAt(b.x, b.y, G.currentCity) - S.trafficAt(a.x, a.y, G.currentCity));
+  else if (prefer === 'quiet') empties.sort((a, b) => (a.x + (S.MAP_H - 1 - a.y)) - (b.x + (S.MAP_H - 1 - b.y)) || S.trafficAt(a.x, a.y, G.currentCity) - S.trafficAt(b.x, b.y, G.currentCity)); // cluster SW for supply chains
   return empties[0];
 }
 $('btnQuick').addEventListener('click', () => {
