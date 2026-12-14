@@ -3,7 +3,7 @@ import * as S from '../sim/index.js';
 import type { Facility } from '../sim/index.js';
 import { G } from './app-state.js';
 import { PROD_EMOJI, KIND_COLOR } from './format.js';
-import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect } from './primitives.js';
+import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
 import { project, tileDiamond, polyFill, isoBox, faceQuad } from './iso.js';
 
 function buildingEmoji(f: Facility): string {
@@ -15,7 +15,8 @@ function faceWindows(ctx: any, face: any[], cols: number, rows: number, litSeed:
   for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
     const lit = hash01(litSeed + i * 7 + j * 13) < 0.32;
     faceQuad(ctx, face, 0.08 + (i * 0.84) / cols, 0.08 + ((i + 0.72) * 0.84) / cols,
-      0.14 + (j * 0.68) / rows, 0.14 + ((j + 0.62) * 0.68) / rows, lit ? litColor : 'rgba(50,70,95,.55)');
+      0.14 + (j * 0.68) / rows, 0.14 + ((j + 0.62) * 0.68) / rows,
+      lit ? (hash01(litSeed * 3 + i * 17 + j * 29) < 0.35 ? '#cfe8ff' : litColor) : 'rgba(50,70,95,.55)');
   }
 }
 
@@ -46,7 +47,7 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
     if (pid === 'timber') {
       [[0.3, 0.3], [0.62, 0.25], [0.45, 0.55], [0.72, 0.6], [0.28, 0.68]].forEach((o, i) => {
         const p = project(x + o[0], y + o[1]);
-        drawTree(p.x, p.y + 4, 0.85 + hash01(x * 31 + i) * 0.3);
+        drawTree(p.x, p.y + 4, 0.85 + hash01(x * 31 + i) * 0.3, seasonTone(G.game.day));
       });
     } else if (pid === 'iron' || pid === 'copper') {
       const top = project(x + 0.5, y + 0.5);
@@ -107,7 +108,7 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
       for (let i = 0; i < 3; i++) {
         const ph = ((now / 1500) + i / 3 + x * 0.13) % 1;
         ctx.globalAlpha = 0.38 * (1 - ph);
-        circle(chTop.x + ph * 12, chTop.y - 34 - ph * 20, 4 + ph * 7, '#eef2f6');
+        circle(chTop.x + ph * 12, chTop.y - 34 - ph * 20, 4 + ph * 7, ['#eef2f6', '#dfe6ee', '#f6f8fa'][i % 3]);
       }
       ctx.globalAlpha = 1;
     }
@@ -164,6 +165,7 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
     const baseH = f.type === 'Office Building' ? 52 : f.type === 'Condo Development' ? 34 : 44;
     const h = baseH + f.up.capacity * 4 + f.up.quality * 2;
     const glass = ['#a8c8e8', '#e6ddcb', '#b7cdc0', '#d9d2c2', '#b9c4d6'][Math.floor(hash01(x * 29 + y * 31) * 5) % 5];
+    polyFill(ctx, tileDiamond(x, y, inset).map(p => ({ x: p.x + 14, y: p.y + 9 })), 'rgba(20,40,20,.16)'); // long sun shadow
     const box = isoBox(ctx, x + inset, y + inset, x + 1 - inset, y + 1 - inset, h, { top: '#6b7686', left: glass, right: '#9aa5b5' });
     const seed = Math.floor(G.game.day / 14);
     faceWindows(ctx, box.leftFace, 4, 3, x * 23 + y * 11 + seed, f.type === 'Office Building' ? '#ffe9a8' : '#ffd98a');

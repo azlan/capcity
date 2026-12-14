@@ -4,7 +4,7 @@ import * as S from '../sim/index.js';
 import { G } from './app-state.js';
 import { $, fmt$, KIND_COLOR } from './format.js';
 import { toast } from './feedback.js';
-import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect } from './primitives.js';
+import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
 import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan, setCanvasSize } from './iso.js';
 import { drawBuilding } from './map-buildings.js';
 import { renderAll, renderBuild } from './panels.js';
@@ -68,7 +68,7 @@ function blockPoly(b: CityBlock, shrink = 0.09) {
 
 // ---------- Ambient traffic in grid space (avenues are grid lines) ----------
 const CAR_COLORS = ['#d64545', '#3a78e8', '#f4f6fa', '#ffd23f', '#2a9d8f', '#8a94a6', '#e56399'];
-interface TrafficAgent { along: 'x' | 'y'; dir: number; lane: number; speed: number; off: number; color: string; ped: boolean; span?: number; base?: number }
+interface TrafficAgent { along: 'x' | 'y'; dir: number; lane: number; speed: number; off: number; color: string; ped: boolean; span?: number; base?: number; len?: number }
 const trafficAgents: TrafficAgent[] = [];
 for (let i = 0; i < 15; i++) {
   const alongX = i < 9;
@@ -77,7 +77,7 @@ for (let i = 0; i < 15; i++) {
   trafficAgents.push({
     along: alongX ? 'x' : 'y', dir, lane: laneBase + (dir > 0 ? -0.11 : 0.11),
     speed: 0.32 + hash01(i * 3.7) * 0.5, off: hash01(i * 9.1) * 14,
-    color: CAR_COLORS[i % CAR_COLORS.length], ped: false,
+    color: CAR_COLORS[i % CAR_COLORS.length], ped: false, len: 22 + hash01(i * 6.3) * 13,
   });
 }
 for (let i = 0; i < 18; i++) {
@@ -88,17 +88,19 @@ for (let i = 0; i < 18; i++) {
     color: CAR_COLORS[i % CAR_COLORS.length], ped: true, span: 1.2 + hash01(i * 6.1) * 2.2, base: hash01(i * 7.7) * 8,
   });
 }
-function drawCar(p: { x: number; y: number }, angle: number, color: string): void {
+function drawCar(p: { x: number; y: number }, angle: number, color: string, len = 26): void {
   ctx.save();
   ctx.translate(p.x, p.y); ctx.rotate(angle);
   ctx.fillStyle = 'rgba(20,30,20,.3)';
-  roundRect(-12, -4, 26, 12, 5); ctx.fill();
+  roundRect(-len / 2 + 2, -4, len, 12, 5); ctx.fill();
   ctx.fillStyle = color;
-  roundRect(-13, -6, 26, 12, 5); ctx.fill();
+  roundRect(-len / 2, -6, len, 12, 5); ctx.fill();
   ctx.fillStyle = 'rgba(180,220,245,.92)';
-  roundRect(-6, -4, 12, 8, 2); ctx.fill();
+  roundRect(-len * 0.18, -4, len * 0.42, 8, 2); ctx.fill();
   ctx.fillStyle = '#22252b';
-  [[-8, -6], [8, -6], [-8, 6], [8, 6]].forEach(o => circle(o[0], o[1], 2.1, '#22252b'));
+  [[-len * 0.32, -6], [len * 0.32, -6], [-len * 0.32, 6], [len * 0.32, 6]].forEach(o => circle(o[0], o[1], 2.1, '#22252b'));
+  circle(len / 2 - 2, -3.4, 1.7, '#fff7cc'); circle(len / 2 - 2, 3.4, 1.7, '#fff7cc'); // headlights
+  circle(-len / 2 + 1.5, -3.4, 1.5, '#ff6b6b'); circle(-len / 2 + 1.5, 3.4, 1.5, '#ff6b6b'); // taillights
   ctx.restore();
 }
 function drawTraffic(now: number): void {
@@ -111,6 +113,9 @@ function drawTraffic(now: number): void {
       const p = project(a.base! + along * range, a.lane);
       ctx.fillStyle = 'rgba(20,30,20,.3)';
       ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 3, 1.4, 0, 0, 7); ctx.fill();
+      const swing = Math.sin(now / 180 + a.off * 1.7) * 2.6;
+      ctx.strokeStyle = 'rgba(40,35,30,.85)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(p.x, p.y + 1); ctx.lineTo(p.x + swing, p.y + 6); ctx.moveTo(p.x, p.y + 1); ctx.lineTo(p.x - swing, p.y + 6); ctx.stroke();
       circle(p.x, p.y - 3, 2.1, '#f2c79b');
       ctx.fillStyle = a.color; ctx.fillRect(p.x - 1.8, p.y - 1, 3.6, 5);
       return;
@@ -122,7 +127,7 @@ function drawTraffic(now: number): void {
     const gy = a.along === 'x' ? a.lane : g;
     const p = project(gx, gy);
     const ahead = a.along === 'x' ? project(gx + 0.1 * a.dir, gy) : project(gx, gy + 0.1 * a.dir);
-    drawCar(p, Math.atan2(ahead.y - p.y, ahead.x - p.x), a.color);
+    drawCar(p, Math.atan2(ahead.y - p.y, ahead.x - p.x), a.color, a.len);
   });
 }
 
@@ -189,6 +194,14 @@ export function draw(now: number): void {
   for (let i = 0; i < 90; i++) {
     ctx.fillStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(20,40,20,.07)';
     circle(hash01(i * 3.1) * canvas.width, hash01(i * 7.7) * canvas.height, 1 + hash01(i) * 2.2, ctx.fillStyle);
+  }
+  // drifting cloud shadows over the whole city
+  ctx.fillStyle = 'rgba(30,55,35,.07)';
+  for (let i = 0; i < 5; i++) {
+    const spanC = cssW + 520;
+    const raw = hash01(i * 7.3) * spanC + (now / 1000) * (6 + (i % 3) * 3) * (i % 2 ? 1 : -1);
+    const cx = ((raw % spanC) + spanC) % spanC - 260;
+    ctx.beginPath(); ctx.ellipse(cx, hash01(i * 3.9) * cssH, 170 + hash01(i * 5) * 120, 52 + hash01(i * 9) * 36, 0.3, 0, 7); ctx.fill();
   }
   // island plinth under the city (diorama base + soft shadow)
   {
@@ -280,6 +293,11 @@ export function draw(now: number): void {
       }
     }
   }
+  // crosswalks at main junctions
+  [3, 5, 8].forEach(gx => [2, 4, 6].forEach(gy => {
+    for (let i = 0; i < 5; i++) polyFill(ctx, [project(gx - 0.34 + i * 0.16, gy - 0.2), project(gx - 0.22 + i * 0.16, gy - 0.2), project(gx - 0.22 + i * 0.16, gy + 0.2), project(gx - 0.34 + i * 0.16, gy + 0.2)], 'rgba(255,255,255,.5)');
+    for (let i = 0; i < 5; i++) polyFill(ctx, [project(gx - 0.2, gy - 0.34 + i * 0.16), project(gx + 0.2, gy - 0.34 + i * 0.16), project(gx + 0.2, gy - 0.22 + i * 0.16), project(gx - 0.2, gy - 0.22 + i * 0.16)], 'rgba(255,255,255,.5)');
+  }));
   drawTraffic(now);
   // hover ground highlight (before buildings)
   if (G.hoverTile) {
@@ -288,6 +306,7 @@ export function draw(now: number): void {
     ctx.fillStyle = G.selectedBuildIdx !== null ? (occ ? 'rgba(230,57,70,.30)' : 'rgba(46,204,113,.28)') : 'rgba(255,255,255,.20)';
     polyFill(ctx, tileDiamond(x, y, 0.03), ctx.fillStyle as string);
   }
+  const tone = seasonTone(G.game.day);
   // painter order: back tiles (small x+y) first
   for (let sidx = 0; sidx <= S.MAP_W + S.MAP_H - 2; sidx++) {
     for (let x = Math.max(0, sidx - (S.MAP_H - 1)); x <= Math.min(S.MAP_W - 1, sidx); x++) {
@@ -299,7 +318,8 @@ export function draw(now: number): void {
         if (S.trafficAt(x, y, G.currentCity) > 1.0 && hash01(x * 91 + y * 57) < 0.5) drawParkingLot(x, y);
         if (x <= 3 && hash01(x * 91 + y * 57) < 0.5) {
           const p1 = project(x + 0.32, y + 0.36), p2 = project(x + 0.68, y + 0.62);
-          drawTree(p1.x, p1.y + 4, 0.85); drawTree(p2.x, p2.y + 4, 0.7);
+          drawTree(p1.x, p1.y + 4, 0.85, tone); drawTree(p2.x, p2.y + 4, 0.7, tone);
+          if (hash01(x * 17 + y * 23) < 0.6) { const bp = project(x + 0.5, y + 0.8); circle(bp.x - 5, bp.y, 4.2, tone.dark); circle(bp.x + 4, bp.y + 1, 3.4, tone.light); }
         }
       }
       if (G.currentCity === 0) {
@@ -330,6 +350,12 @@ export function draw(now: number): void {
       ctx.strokeStyle = 'rgba(200,30,45,.85)'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
     }
+  }
+  // seasonal grade over the scene (pops drawn after stay crisp)
+  {
+    const mth = Math.floor(((G.game.day - 1) % 360) / 30);
+    const tint = [11, 0, 1].includes(mth) ? 'rgba(150,180,215,.10)' : mth <= 4 ? 'rgba(140,220,150,.05)' : mth <= 7 ? 'rgba(255,210,110,.06)' : 'rgba(235,150,60,.08)';
+    ctx.fillStyle = tint; ctx.fillRect(0, 0, cssW, cssH);
   }
   // sale popups as pills
   G.pops = G.pops.filter(p => now - p.born < 1300);
