@@ -31,9 +31,12 @@ export interface GlobalCompany {
   price: number; prevPrice: number; fairValue: number; momentum: number; volatility: number;
   dividendYield: number; baseProfit: number; acquired: boolean; history: number[];
 }
+export interface GlobalNewsItem { id: string; day: number; kind: 'good' | 'bad' | 'rumor' | 'confirm' | 'deny'; companyId?: string; text: string }
+export interface GlobalRumor { id: string; companyId: string; direction: number; impact: number; resolveDay: number; confirm: boolean; label: string }
 export interface GlobalMarket {
   index: number; prevIndex: number; sentiment: number; companies: GlobalCompany[];
   totalDividends: number; subsidiaryIncomeTotal: number;
+  news: GlobalNewsItem[]; rumors: GlobalRumor[];
 }
 export interface GameState {
   day: number; cash: number; debt: number; facilities: Facility[];
@@ -53,20 +56,45 @@ export interface GameState {
 let uid = 1;
 const GLOBAL_DEFS = [
   { id: 'g_sakura', name: 'Sakura Electronics', ticker: 'SKR', emoji: '🌸', sector: 'Technology', country: 'Japan', sharesOut: 180000, price: 220, volatility: 0.034, dividendYield: 0.012, baseProfit: 14000 },
+  { id: 'g_aether', name: 'Aether Systems', ticker: 'AET', emoji: '💻', sector: 'Technology', country: 'USA', sharesOut: 160000, price: 240, volatility: 0.036, dividendYield: 0.008, baseProfit: 15000 },
+  { id: 'g_dragonfly', name: 'Dragonfly Cloud', ticker: 'DRG', emoji: '☁️', sector: 'Technology', country: 'China', sharesOut: 200000, price: 110, volatility: 0.038, dividendYield: 0.010, baseProfit: 14000 },
+  { id: 'g_borealis', name: 'Borealis AI', ticker: 'BOR', emoji: '🤖', sector: 'Technology', country: 'Finland', sharesOut: 70000, price: 90, volatility: 0.040, dividendYield: 0.005, baseProfit: 5000 },
   { id: 'g_rhein', name: 'Rheinland Motors', ticker: 'RHM', emoji: '🚗', sector: 'Automotive', country: 'Germany', sharesOut: 140000, price: 310, volatility: 0.028, dividendYield: 0.025, baseProfit: 16000 },
+  { id: 'g_toscana', name: 'Toscana Motors', ticker: 'TOS', emoji: '🏎️', sector: 'Automotive', country: 'Italy', sharesOut: 60000, price: 170, volatility: 0.030, dividendYield: 0.022, baseProfit: 6200 },
+  { id: 'g_kestrel', name: 'Kestrel EV', ticker: 'KSE', emoji: '⚡', sector: 'Automotive', country: 'USA', sharesOut: 120000, price: 150, volatility: 0.045, dividendYield: 0.005, baseProfit: 9000 },
   { id: 'g_nordic', name: 'Nordic Steel', ticker: 'NRD', emoji: '🏭', sector: 'Materials', country: 'Norway', sharesOut: 100000, price: 95, volatility: 0.030, dividendYield: 0.020, baseProfit: 6000 },
   { id: 'g_andes', name: 'Andes Mining', ticker: 'AND', emoji: '⛏️', sector: 'Materials', country: 'Chile', sharesOut: 80000, price: 65, volatility: 0.038, dividendYield: 0.030, baseProfit: 5200 },
+  { id: 'g_kimberley', name: 'Kimberley Diamonds', ticker: 'KIM', emoji: '💎', sector: 'Materials', country: 'South Africa', sharesOut: 50000, price: 140, volatility: 0.040, dividendYield: 0.025, baseProfit: 4600 },
+  { id: 'g_outback', name: 'Outback Iron', ticker: 'OUT', emoji: '🪨', sector: 'Materials', country: 'Australia', sharesOut: 90000, price: 80, volatility: 0.032, dividendYield: 0.028, baseProfit: 5600 },
   { id: 'g_oasis', name: 'Oasis Energy', ticker: 'OAS', emoji: '🛢️', sector: 'Energy', country: 'UAE', sharesOut: 220000, price: 145, volatility: 0.032, dividendYield: 0.035, baseProfit: 21000 },
+  { id: 'g_northsea', name: 'NorthSea Petroleum', ticker: 'NSP', emoji: '🌊', sector: 'Energy', country: 'Norway', sharesOut: 130000, price: 190, volatility: 0.028, dividendYield: 0.042, baseProfit: 16000 },
+  { id: 'g_caspian', name: 'Caspian Gas', ticker: 'CSP', emoji: '🔥', sector: 'Energy', country: 'Kazakhstan', sharesOut: 100000, price: 120, volatility: 0.030, dividendYield: 0.035, baseProfit: 11000 },
+  { id: 'g_solaris', name: 'Solaris Renewables', ticker: 'SLR', emoji: '☀️', sector: 'Energy', country: 'Spain', sharesOut: 80000, price: 95, volatility: 0.042, dividendYield: 0.008, baseProfit: 5200 },
   { id: 'g_crown', name: 'Crown & County Bank', ticker: 'CRN', emoji: '🏦', sector: 'Finance', country: 'UK', sharesOut: 160000, price: 180, volatility: 0.022, dividendYield: 0.040, baseProfit: 15000 },
+  { id: 'g_manhattan', name: 'Manhattan Capital', ticker: 'MHC', emoji: '🗽', sector: 'Finance', country: 'USA', sharesOut: 110000, price: 260, volatility: 0.022, dividendYield: 0.032, baseProfit: 14000 },
+  { id: 'g_zurich', name: 'Zurich Assurance', ticker: 'ZUR', emoji: '🛡️', sector: 'Finance', country: 'Switzerland', sharesOut: 90000, price: 210, volatility: 0.018, dividendYield: 0.038, baseProfit: 10500 },
+  { id: 'g_pacific', name: 'Pacific Trust', ticker: 'PTR', emoji: '🌏', sector: 'Finance', country: 'Singapore', sharesOut: 70000, price: 130, volatility: 0.024, dividendYield: 0.030, baseProfit: 6000 },
   { id: 'g_helvetia', name: 'Helvetia Pharma', ticker: 'HLV', emoji: '💊', sector: 'Healthcare', country: 'Switzerland', sharesOut: 120000, price: 260, volatility: 0.026, dividendYield: 0.015, baseProfit: 13000 },
+  { id: 'g_kyoto', name: 'Kyoto Biotech', ticker: 'KYB', emoji: '🧬', sector: 'Healthcare', country: 'Japan', sharesOut: 70000, price: 175, volatility: 0.035, dividendYield: 0.006, baseProfit: 6200 },
+  { id: 'g_meridian', name: 'Meridian Health', ticker: 'MRH', emoji: '🏥', sector: 'Healthcare', country: 'UK', sharesOut: 150000, price: 115, volatility: 0.020, dividendYield: 0.025, baseProfit: 12000 },
   { id: 'g_merlion', name: 'Merlion Ports', ticker: 'MRP', emoji: '🚢', sector: 'Logistics', country: 'Singapore', sharesOut: 90000, price: 120, volatility: 0.024, dividendYield: 0.020, baseProfit: 9000 },
+  { id: 'g_aegean', name: 'Aegean Shipping', ticker: 'AEG', emoji: '⛴️', sector: 'Logistics', country: 'Greece', sharesOut: 80000, price: 105, volatility: 0.034, dividendYield: 0.030, baseProfit: 6500 },
+  { id: 'g_transsib', name: 'TransSiberian Rail', ticker: 'TSR', emoji: '🚂', sector: 'Logistics', country: 'Russia', sharesOut: 60000, price: 70, volatility: 0.030, dividendYield: 0.026, baseProfit: 4200 },
+  { id: 'g_vesuvio', name: 'Vesuvio Foods', ticker: 'VES', emoji: '🍝', sector: 'Consumer', country: 'Italy', sharesOut: 100000, price: 85, volatility: 0.020, dividendYield: 0.028, baseProfit: 7000 },
+  { id: 'g_nordichome', name: 'Nordic Home', ticker: 'NOH', emoji: '🛋️', sector: 'Consumer', country: 'Sweden', sharesOut: 75000, price: 125, volatility: 0.024, dividendYield: 0.022, baseProfit: 5800 },
+  { id: 'g_kalahari', name: 'Kalahari Coffee', ticker: 'KAL', emoji: '☕', sector: 'Consumer', country: 'Kenya', sharesOut: 50000, price: 160, volatility: 0.030, dividendYield: 0.015, baseProfit: 4200 },
+  { id: 'g_maple', name: 'Maple Leaf Retail', ticker: 'MLR', emoji: '🍁', sector: 'Consumer', country: 'Canada', sharesOut: 130000, price: 105, volatility: 0.025, dividendYield: 0.020, baseProfit: 9000 },
+  { id: 'g_nipponmobile', name: 'Nippon Mobile', ticker: 'NPM', emoji: '📱', sector: 'Telecom', country: 'Japan', sharesOut: 240000, price: 140, volatility: 0.020, dividendYield: 0.030, baseProfit: 20000 },
+  { id: 'g_orion', name: 'Orion Telecom', ticker: 'ORN', emoji: '📡', sector: 'Telecom', country: 'France', sharesOut: 140000, price: 110, volatility: 0.022, dividendYield: 0.032, baseProfit: 11000 },
+  { id: 'g_andespower', name: 'Andes Power', ticker: 'ANP', emoji: '🔌', sector: 'Utilities', country: 'Chile', sharesOut: 60000, price: 75, volatility: 0.018, dividendYield: 0.040, baseProfit: 4400 },
+  { id: 'g_rhinewater', name: 'Rhine Water', ticker: 'RHW', emoji: '💧', sector: 'Utilities', country: 'Germany', sharesOut: 80000, price: 150, volatility: 0.016, dividendYield: 0.034, baseProfit: 7000 },
 ];
 export function createGlobalMarket(): GlobalMarket {
   const companies: GlobalCompany[] = GLOBAL_DEFS.map((c, i) => {
     const p = Math.round(c.price * (0.9 + (hash01(i * 7 + 3)) * 0.2));
     return { ...c, sharesOwned: 0, costBasis: 0, price: p, prevPrice: p, fairValue: p, momentum: 0, acquired: false, history: [p] };
   });
-  return { index: 1000, prevIndex: 1000, sentiment: 0, companies, totalDividends: 0, subsidiaryIncomeTotal: 0 };
+  return { index: 1000, prevIndex: 1000, sentiment: 0, companies, totalDividends: 0, subsidiaryIncomeTotal: 0, news: [], rumors: [] };
 }
 function rivalProduct(p: Product): RivalProductStats {
   return {
@@ -399,6 +427,8 @@ export function ensurePhase2State(s: GameState): GameState {
     if (typeof gm.sentiment !== 'number' || !isFinite(gm.sentiment)) gm.sentiment = 0;
     if (typeof gm.totalDividends !== 'number') gm.totalDividends = 0;
     if (typeof gm.subsidiaryIncomeTotal !== 'number') gm.subsidiaryIncomeTotal = 0;
+    if (!Array.isArray(gm.news)) gm.news = [];
+    if (!Array.isArray(gm.rumors)) gm.rumors = [];
     GLOBAL_DEFS.forEach(def => {
       let c = gm.companies.find(v => v.id === def.id);
       if (!c) { // new company added after save was created

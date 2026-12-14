@@ -222,9 +222,19 @@ export function renderGlobalPage() {
   pnlEl.style.color = pnl > 0 ? '#7ee2a8' : (pnl < 0 ? '#ff9b9b' : '');
   $('gpDiv').textContent = fmt$(gm.totalDividends || 0);
   $('gpSub').textContent = fmt$(gm.subsidiaryIncomeTotal || 0);
+  const newsBox = $('globalNews');
+  if (newsBox) {
+    const items = (gm.news || []).slice(0, 12);
+    newsBox.innerHTML = '<h3>📰 Market News &amp; Rumors</h3>' + (items.length ? items.map(n => {
+      const tick = n.companyId ? ((gm.companies.find(c => c.id === n.companyId) || {}).ticker || '') : '';
+      return '<div class="gn-item ' + n.kind + '"><span class="gn-day">Day ' + n.day + '</span>' + (tick ? '<span class="gc-tick">' + tick + '</span>' : '') + '<span class="gn-text">' + n.text + '</span></div>';
+    }).join('') : '<div class="gn-empty">Quiet day on the exchange — company headlines and rumors will appear here as they break.</div>');
+  }
   const grid = $('globalGrid');
   if (!grid) return;
   grid.innerHTML = gm.companies.map(c => {
+    const recent = (gm.news || []).find(n => n.companyId === c.id && G.game.day - n.day <= 10);
+    const newsLine = recent ? '<div class="gc-newsline ' + recent.kind + '">' + recent.text + '</div>' : '';
     const hist = c.history && c.history.length ? c.history : [c.price];
     const min = Math.min.apply(null, hist), max = Math.max.apply(null, hist);
     const span = (max - min) || 1;
@@ -256,7 +266,7 @@ export function renderGlobalPage() {
       '<div class="gc-mid"><span class="gc-price"><strong>' + fmtStock(c.price) + '</strong>' + pctTag + '</span>' +
       '<svg class="gc-spark" viewBox="0 0 118 34" preserveAspectRatio="none"><polyline fill="none" stroke="' + sparkCol + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + pts + '"/></svg></div>' +
       '<div class="gc-meta"><span>Div yield <b>' + (c.dividendYield * 100).toFixed(1) + '%</b></span><span>Mkt cap <b>' + fmtCompact(c.sharesOut * c.price) + '</b></span><span>Profit ~<b>' + fmtCompact(c.baseProfit) + '/d</b></span></div>' +
-      '<div class="gc-own' + (c.acquired ? ' full' : '') + '"><div style="width:' + Math.min(100, pct) + '%"></div></div>' + owned + actions +
+      '<div class="gc-own' + (c.acquired ? ' full' : '') + '"><div style="width:' + Math.min(100, pct) + '%"></div></div>' + owned + newsLine + actions +
       '</div>';
   }).join('');
 }

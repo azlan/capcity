@@ -59,7 +59,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   const farm = build(s, 'Farm', 'wheat', 1, 1);
   const mine = build(s, 'Mine', 'iron', 2, 1); mine.reserve = 120;
   for (let i = 0; i < 600; i++) S.simulateDay(s); // farm would have "depleted" under the old Infinity bug long before this
-  assert.strictEqual(farm.reserve, null); assert(!farm.depleted); assert(farm.lastProduced > 0, 'farm still producing after 600d');
+  assert.strictEqual(farm.reserve, null); assert(!farm.depleted); assert(farm.producedTotal > 100000, 'farm kept producing across 600d: ' + farm.producedTotal);
   assert(mine.depleted && mine.reserve === 0 && mine.lastProduced === 0, 'mine depletes to exactly 0');
   const reloaded = JSON.parse(JSON.stringify(s)); S.ensurePhase2State(reloaded);
   const farm2 = reloaded.facilities.find(f => f.id === farm.id);
@@ -451,7 +451,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 {
   const s = S.createState(); s.cash = 200000000;
   const gm = s.globalMarket;
-  assert(gm && gm.companies.length === 8, '8 overseas companies: ' + (gm && gm.companies.length));
+  assert(gm && gm.companies.length === 33, '33 overseas companies: ' + (gm && gm.companies.length));
   const c0 = gm.companies.find(c => c.id === 'g_andes');
   const p0 = c0.price;
   for (let i = 0; i < 10; i++) S.simulateDay(s);
@@ -494,8 +494,39 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   S.triggerMarketShock(s);
   assert(s.notices.length > notices0, 'sector shock notice posted');
   const old = JSON.parse(JSON.stringify(nwS)); delete old.globalMarket; S.ensurePhase2State(old);
-  assert(old.globalMarket && old.globalMarket.companies.length === 8, 'migration creates market');
+  assert(old.globalMarket && old.globalMarket.companies.length === 33, 'migration creates market');
   console.log('23 global stock market OK');
+}
+
+// 24. Global market news & rumors: headlines move stocks; rumors resolve confirmed/denied
+{
+  const s = S.createState(); s.cash = 50000000;
+  const gm = s.globalMarket;
+  const fair0 = Object.fromEntries(gm.companies.map(c => [c.id, c.fairValue]));
+  S.triggerCompanyNews(s, 'news');
+  assert(gm.news.length === 1, 'news item recorded');
+  const n0 = gm.news[0];
+  assert(n0.companyId && (n0.kind === 'good' || n0.kind === 'bad'), 'company news has company + good/bad kind');
+  assert(gm.companies.some(c => c.fairValue !== fair0[c.id]), 'news moves a stock fair value');
+  S.triggerCompanyNews(s, 'rumor');
+  assert(gm.news.some(n => n.kind === 'rumor'), 'rumor item recorded');
+  assert(gm.rumors.length === 1, 'rumor scheduled for resolution');
+  const rumorId = gm.rumors[0].id;
+  s.day = gm.rumors[0].resolveDay - 1;
+  S.simulateDay(s);
+  assert(!gm.rumors.some(r => r.id === rumorId), 'rumor resolved on its resolve day');
+  assert(gm.news.some(n => n.kind === 'confirm' || n.kind === 'deny'), 'resolution news posted (confirm/deny)');
+  for (let i = 0; i < 45; i++) S.triggerCompanyNews(s, i % 2 ? 'news' : 'rumor');
+  assert(gm.news.length <= 30, 'news feed capped at 30');
+  const old = S.createState(); delete old.globalMarket.news; delete old.globalMarket.rumors; S.ensurePhase2State(old);
+  assert(Array.isArray(old.globalMarket.news) && Array.isArray(old.globalMarket.rumors), 'migration adds news/rumors arrays');
+  const nBefore = gm.news.length;
+  S.triggerMarketShock(s);
+  assert(gm.news.length >= Math.min(30, nBefore + 1), 'sector shock appears in global news');
+  const s2 = S.createState();
+  for (let i = 0; i < 60; i++) S.simulateDay(s2);
+  assert(s2.globalMarket.news.length > 0, 'market generates headlines over 60 days');
+  console.log('24 global market news & rumors OK (news items 60d=' + s2.globalMarket.news.length + ')');
 }
 
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

@@ -1,6 +1,6 @@
 import { PRODUCTS } from './data.js';
 import { ensurePhase2State, companyEquity } from './state.js';
-import type { GameState, Rival, GlobalCompany } from './state.js';
+import type { GameState, Rival, GlobalCompany, GlobalNewsItem } from './state.js';
 import type { ActionResult } from './build.js';
 
 export function rivalOwnedPct(r: Rival): number { return r.sharesOut ? (r.sharesOwned / r.sharesOut) * 100 : 0; }
@@ -113,6 +113,76 @@ export function acquireGlobalCompany(s: GameState, companyId: string): ActionRes
   s.notices.push({ text: '🌍 OVERSEAS ACQUISITION! ' + c.name + ' (' + c.country + ') is now your wholly-owned subsidiary, earning ~$' + Math.round(c.baseProfit).toLocaleString() + '/day.', kind: 'good' });
   return { ok: true, message: '🌍 Acquired ' + c.name + ' — subsidiary earning ~$' + Math.round(c.baseProfit).toLocaleString() + '/day.' };
 }
+let newsSeq = 1;
+function pushGlobalNews(s: GameState, kind: GlobalNewsItem['kind'], text: string, companyId?: string): void {
+  const gm = s.globalMarket;
+  gm.news.unshift({ id: 'n' + (newsSeq++), day: s.day, kind, text, companyId });
+  if (gm.news.length > 30) gm.news.length = 30;
+}
+const GOOD_NEWS = [
+  'quarterly earnings beat forecasts', 'lands a major supply contract', 'unveils a new product line',
+  'raises its dividend outlook', 'announces a share buyback programme', 'receives an analyst upgrade',
+  'opens a new plant overseas', 'beats revenue expectations',
+];
+const BAD_NEWS = [
+  'quarterly earnings miss forecasts', 'recalls a flagship product', 'CEO steps down abruptly',
+  'faces a regulatory probe', 'loses a key supply contract', 'receives an analyst downgrade',
+  'hit by rising input costs', 'issues a profit warning',
+];
+const BULL_RUMORS = ['rumored takeover approach from a rival', 'rumored blockbuster contract win', 'rumored buyout interest from private equity', 'rumored stake-building by an activist fund'];
+const BEAR_RUMORS = ['rumored accounting investigation', 'rumored loss of a key customer', 'rumored profit warning', 'rumored leadership turmoil'];
+/** Publish a company-specific headline or rumor. kind defaults to random news/rumor. */
+export function triggerCompanyNews(s: GameState, forceKind?: 'news' | 'rumor'): void {
+  ensurePhase2State(s);
+  const gm = s.globalMarket;
+  const active = gm.companies.filter(c => !c.acquired);
+  if (!active.length) return;
+  const c = active[Math.floor(Math.random() * active.length)];
+  const kind = forceKind || (Math.random() < 0.45 ? 'rumor' : 'news');
+  if (kind === 'news') {
+    const good = Math.random() < 0.52;
+    const text = c.name + ' ' + (good ? GOOD_NEWS[Math.floor(Math.random() * GOOD_NEWS.length)] : BAD_NEWS[Math.floor(Math.random() * BAD_NEWS.length)]) + '.';
+    const move = (good ? 1 : -1) * (0.09 + Math.random() * 0.10);
+    c.fairValue = Math.max(1, c.fairValue * (1 + move));
+    c.price = Math.max(1, c.price * (1 + move * 0.65));
+    c.momentum += move * 1.3;
+    pushGlobalNews(s, good ? 'good' : 'bad', text, c.id);
+    return;
+  }
+  // rumor: initial modest move, resolves in 2-4 days as confirmed or denied
+  const bullish = Math.random() < 0.5;
+  const dir = bullish ? 1 : -1;
+  const label = (bullish ? BULL_RUMORS : BEAR_RUMORS)[Math.floor(Math.random() * (bullish ? BULL_RUMORS.length : BEAR_RUMORS.length))];
+  const impact = 0.07 + Math.random() * 0.07;
+  const confirm = Math.random() < 0.5;
+  const resolveDay = s.day + 2 + Math.floor(Math.random() * 3);
+  c.price = Math.max(1, c.price * (1 + dir * impact * 0.65));
+  c.momentum += dir * impact * 1.1;
+  gm.rumors.push({ id: 'r' + (newsSeq++), companyId: c.id, direction: dir, impact, resolveDay, confirm, label });
+  pushGlobalNews(s, 'rumor', '💬 Rumor: ' + c.name + ' — ' + label + '. Traders are watching closely…', c.id);
+}
+function resolveGlobalRumors(s: GameState): void {
+  const gm = s.globalMarket;
+  if (!gm.rumors || !gm.rumors.length) return;
+  const remaining: typeof gm.rumors = [];
+  for (const r of gm.rumors) {
+    if (s.day < r.resolveDay) { remaining.push(r); continue; }
+    const c = gm.companies.find(v => v.id === r.companyId);
+    if (!c) continue;
+    if (r.confirm) {
+      c.fairValue = Math.max(1, c.fairValue * (1 + r.direction * r.impact));
+      if (!c.acquired) c.price = Math.max(1, c.price * (1 + r.direction * r.impact * 0.85));
+      c.momentum += r.direction * r.impact * 1.4;
+      pushGlobalNews(s, 'confirm', '✅ Confirmed: ' + c.name + ' — ' + r.label + '. Shares ' + (r.direction > 0 ? 'jump' : 'slide') + ' on the news.', c.id);
+    } else {
+      // denied: unwind the initial rumor move
+      if (!c.acquired) c.price = Math.max(1, c.price * (1 - r.direction * r.impact * 0.75));
+      c.momentum -= r.direction * r.impact * 1.2;
+      pushGlobalNews(s, 'deny', '❌ Denied: ' + c.name + ' dismisses talk of "' + r.label + '". Shares snap back.', c.id);
+    }
+  }
+  gm.rumors = remaining;
+}
 export function triggerMarketShock(s: GameState): void {
   ensurePhase2State(s);
   const gm = s.globalMarket;
@@ -128,6 +198,8 @@ export function triggerMarketShock(s: GameState): void {
   });
   gm.sentiment += up ? 0.05 : -0.06;
   s.notices.push({ text: '📊 Global markets: ' + sector + ' stocks ' + (up ? 'rallied' : 'slumped') + ' (' + (move > 0 ? '+' : '') + Math.round(move * 100) + '% outlook)' + (up ? ' — rally in progress!' : ' — sell-off underway!'), kind: up ? 'good' : 'bad' });
+  gm.news.unshift({ id: 'n' + (newsSeq++), day: s.day, kind: up ? 'good' : 'bad', text: '📊 ' + sector + ' sector ' + (up ? 'rallies' : 'slumps') + ' (' + (move > 0 ? '+' : '') + Math.round(move * 100) + '% outlook) after global news.' });
+  if (gm.news.length > 30) gm.news.length = 30;
 }
 export function updateGlobalMarket(s: GameState): void {
   ensurePhase2State(s);
@@ -163,6 +235,8 @@ export function updateGlobalMarket(s: GameState): void {
       if (div > 50000) s.notices.push({ text: '💵 Global dividends received: +$' + Math.round(div).toLocaleString() + ' from your overseas shareholdings.', kind: 'good' });
     }
   }
+  resolveGlobalRumors(s);
+  if (Math.random() < 0.30) triggerCompanyNews(s); // fresh company headline or rumor most days
 }
 
 export function updateStocks(s: GameState): void {
