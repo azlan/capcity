@@ -3,22 +3,28 @@
 export const ISO = { tw: 90, th: 45, ox: 413, oy: 100 };
 export interface Pt { x: number; y: number }
 
-// Camera: zoom (1 = fit) + pan offset in screen px. Map centre (grid 6, 4.5) anchors canvas centre (480, 360) at pan 0.
+// Camera: canvas backing size is set by map.ts (matches displayed box, no distortion).
+// fitScale() sizes the city (21x21 diag extent + margins) to the canvas; zoom multiplies it.
 let zoom = 1;
 let panX = 0, panY = 0;
+let canvasW = 960, canvasH = 720;
+export function setCanvasSize(w: number, h: number): void { canvasW = w; canvasH = h; }
+export function fitScale(): number { return Math.min(canvasW / 1005, canvasH / 582); }
 export function getZoom(): number { return zoom; }
 export function getPan(): Pt { return { x: panX, y: panY }; }
 export function setPan(x: number, y: number): void { panX = x; panY = y; }
 export function resetCamera(): void { zoom = 1; panX = 0; panY = 0; }
 export function project(gx: number, gy: number): Pt {
+  const s = fitScale() * zoom;
   return {
-    x: 480 + ((gx - gy) - 1.5) * (ISO.tw * zoom / 2) + panX,
-    y: 360 + ((gx + gy) - 10.5) * (ISO.th * zoom / 2) + panY,
+    x: canvasW / 2 + ((gx - gy) - 1.5) * (ISO.tw * s / 2) + panX,
+    y: canvasH / 2 + ((gx + gy) - 10.5) * (ISO.th * s / 2) + panY,
   };
 }
 export function unproject(px: number, py: number): Pt {
-  const a = (px - panX - 480) / (ISO.tw * zoom / 2) + 1.5;
-  const b = (py - panY - 360) / (ISO.th * zoom / 2) + 10.5;
+  const s = fitScale() * zoom;
+  const a = (px - panX - canvasW / 2) / (ISO.tw * s / 2) + 1.5;
+  const b = (py - panY - canvasH / 2) / (ISO.th * s / 2) + 10.5;
   return { x: (a + b) / 2, y: (b - a) / 2 };
 }
 /** Set zoom (clamped 0.55-3x). If an anchor screen point is given, the grid point under it stays fixed. */
@@ -26,8 +32,9 @@ export function setZoom(z: number, anchorPx?: number, anchorPy?: number): void {
   const nz = Math.max(0.55, Math.min(3, z));
   if (anchorPx !== undefined && anchorPy !== undefined) {
     const g = unproject(anchorPx, anchorPy);
-    panX += ((g.x - g.y) - 1.5) * (ISO.tw / 2) * (zoom - nz);
-    panY += ((g.x + g.y) - 10.5) * (ISO.th / 2) * (zoom - nz);
+    const fs = fitScale();
+    panX += ((g.x - g.y) - 1.5) * (ISO.tw * fs / 2) * (zoom - nz);
+    panY += ((g.x + g.y) - 10.5) * (ISO.th * fs / 2) * (zoom - nz);
   }
   zoom = nz;
 }

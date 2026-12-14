@@ -5,7 +5,7 @@ import { G } from './app-state.js';
 import { $, fmt$, KIND_COLOR } from './format.js';
 import { toast } from './feedback.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect } from './primitives.js';
-import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan } from './iso.js';
+import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan, setCanvasSize } from './iso.js';
 import { drawBuilding } from './map-buildings.js';
 import { renderAll, renderBuild } from './panels.js';
 import { renderSelected } from './panel-selected.js';
@@ -13,6 +13,18 @@ import { renderSelected } from './panel-selected.js';
 export const canvas = $('map');
 const ctx = canvas.getContext('2d');
 bindCtx(ctx);
+
+let userZoomed = false;
+export function resizeCanvas(): void {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+  if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) {
+    canvas.width = w; canvas.height = h; setCanvasSize(w, h);
+  }
+}
+resizeCanvas();
+window.addEventListener('resize', () => { resizeCanvas(); if (!userZoomed) { resetCamera(); syncZoomLabel(); } });
 
 export function facilityAt(x: number, y: number) {
   return G.game.facilities.find(f => f.x === x && f.y === y && (f.cityId || 0) === G.currentCity);
@@ -363,15 +375,16 @@ function syncZoomLabel(): void {
   const el = $('zoomLabel');
   if (el) el.textContent = Math.round(getZoom() * 100) + '%';
 }
-$('btnZoomIn').addEventListener('click', () => { setZoom(getZoom() * 1.25, 480, 360); syncZoomLabel(); });
-$('btnZoomOut').addEventListener('click', () => { setZoom(getZoom() / 1.25, 480, 360); syncZoomLabel(); });
-$('btnZoomReset').addEventListener('click', () => { resetCamera(); syncZoomLabel(); });
+$('btnZoomIn').addEventListener('click', () => { userZoomed = true; setZoom(getZoom() * 1.25, canvas.width / 2, canvas.height / 2); syncZoomLabel(); });
+$('btnZoomOut').addEventListener('click', () => { userZoomed = true; setZoom(getZoom() / 1.25, canvas.width / 2, canvas.height / 2); syncZoomLabel(); });
+$('btnZoomReset').addEventListener('click', () => { userZoomed = false; resetCamera(); syncZoomLabel(); });
 canvas.addEventListener('wheel', (ev: any) => {
   ev.preventDefault();
   if (ev.deltaY === 0) return;
   const rect = canvas.getBoundingClientRect();
   const px = (ev.clientX - rect.left) / rect.width * canvas.width;
   const py = (ev.clientY - rect.top) / rect.height * canvas.height;
+  userZoomed = true;
   setZoom(getZoom() * (ev.deltaY < 0 ? 1.12 : 1 / 1.12), px, py); // anchor: grid point under the pointer stays put
   syncZoomLabel();
 }, { passive: false });

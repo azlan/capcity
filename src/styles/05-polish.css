@@ -12,7 +12,7 @@ body { background: linear-gradient(180deg, #cfdef3 0, #eef1f6 300px); background
 ::-webkit-scrollbar-thumb { background: #b9c6da; border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 /* Fit the whole iso map (incl. ticker below) inside the viewport height */
-#map { width: min(100%, calc((100vh - 240px) * 1.3333)); margin-inline: auto; }
+#map { width: 100%; height: min(calc(100vh - 240px), 760px); min-height: 300px; }
 /* Zoom controls overlay */
 #zoomCtl { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; background: rgba(20,33,61,.88); border-radius: 999px; padding: 6px 8px; box-shadow: 0 4px 14px rgba(10,15,30,.35); z-index: 6; }
 #zoomCtl button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 17px; font-weight: 800; cursor: pointer; line-height: 1; }
