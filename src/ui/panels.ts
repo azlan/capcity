@@ -85,7 +85,7 @@ export function renderRivals() {
     return '<div class="rival"><span class="rn">' + r.emoji + ' ' + r.name + '</span> <span class="rp">· ' + r.personality + '</span>' +
       '<br>🎯 Specialty: ' + ((S.INDUSTRIES as any)[r.specialty]?.emoji || '🎲') + ' ' + ((S.INDUSTRIES as any)[r.specialty]?.label || 'General') + '<br>On ' + fp.name + ': sells at <strong>' + fmtPrice(rp.price) + '</strong> (quality ' + Math.round(rp.quality) + ') — ' +
       (rp.price < myPrice ? '<span style="color:var(--red);font-weight:700">cheaper than you!</span>' : '<span style="color:var(--green);font-weight:700">you are cheaper ✓</span>') +
-      '<br><span class="rp">Brand strength ' + Math.round(rp.brand) + '/100</span></div>';
+      '<br>💰 Market cap <strong>' + fmt$(r.price * r.sharesOut) + '</strong> · <span class="rp">Brand strength ' + Math.round(rp.brand) + '/100</span></div>';
   }).join('') + '<p class="muted">Rivals adapt weekly: price-cutters undercut, innovators raise quality, monopolists muscle brand. Beat them with quality + brand, not just price.</p>';
 }
 
@@ -125,7 +125,7 @@ export function renderStocks() {
     const pct = S.rivalOwnedPct(r);
     const takeover = pct >= 50;
     h += '<div class="rival"><span class="rn">' + r.emoji + ' ' + r.name + '</span>' + changeTag(r.price, r.prevPrice) +
-      '<br>Share <strong>' + fmtStock(r.price) + '</strong> · you own <strong>' + pct.toFixed(1) + '%</strong>' +
+      '<br>Share <strong>' + fmtStock(r.price) + '</strong> · market cap <strong>' + fmt$(r.price * r.sharesOut) + '</strong> · you own <strong>' + pct.toFixed(1) + '%</strong>' +
       (r.sharesOwned ? ' (' + fmt$(r.sharesOwned * r.price) + ')' : '') +
       (takeover ? '<br><span class="up">🚨 50%+ — takeover unlocked! Premium: ' + fmt$(S.takeoverCost(G.game, r.id)) + '</span>' : '') +
       '<div class="stock-btns">' +
