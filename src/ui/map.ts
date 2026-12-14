@@ -50,10 +50,10 @@ function districtColor(x: number, y: number): string {
 // Irregular blocks over the logical plots (bands with staggered segment widths).
 const BLOCK_BANDS = [
   { y0: 0, y1: 2, segs: [[0, 3], [3, 6], [6, 9], [9, 12]] },
-  { y0: 2, y1: 4, segs: [[0, 2], [2, 5], [5, 8], [8, 12]] },
-  { y0: 4, y1: 6, segs: [[0, 3], [3, 5], [5, 9], [9, 12]] },
-  { y0: 6, y1: 9, segs: [[0, 4], [4, 7], [7, 10], [10, 12]] },
-];
+  { y0: 2, y1: 4, segs: [[0, 3], [3, 6], [6, 9], [9, 12]] },
+  { y0: 4, y1: 6, segs: [[0, 3], [3, 6], [6, 9], [9, 12]] },
+  { y0: 6, y1: 9, segs: [[0, 3], [3, 6], [6, 9], [9, 12]] },
+]; // vertical streets align at gx = 3, 6, 9 in every band so roads (and car lanes) are continuous
 interface CityBlock { x0: number; x1: number; y0: number; y1: number; idx: number }
 const BLOCKS: CityBlock[] = [];
 BLOCK_BANDS.forEach(b => b.segs.forEach(sg => BLOCKS.push({ x0: sg[0], x1: sg[1], y0: b.y0, y1: b.y1, idx: BLOCKS.length })));
@@ -73,9 +73,9 @@ const trafficAgents: TrafficAgent[] = [];
 for (let i = 0; i < 15; i++) {
   const alongX = i < 9;
   const dir = i % 2 ? 1 : -1;
-  const laneBase = alongX ? [2, 4, 6][i % 3] : [2, 3, 5, 8, 9][i % 5];
+  const laneBase = alongX ? [2, 4, 6][i % 3] : [3, 6, 9][i % 3];
   trafficAgents.push({
-    along: alongX ? 'x' : 'y', dir, lane: laneBase + (dir > 0 ? -0.11 : 0.11),
+    along: alongX ? 'x' : 'y', dir, lane: laneBase + (dir > 0 ? -0.08 : 0.08),
     speed: 0.32 + hash01(i * 3.7) * 0.5, off: hash01(i * 9.1) * 14,
     color: CAR_COLORS[i % CAR_COLORS.length], ped: false, len: [0.37, 0.44, 0.52, 0.40, 0.48][i % 5] + (hash01(i * 6.3) - 0.5) * 0.02, // footprint length in tiles (hatch / sedan / van mix)
   });
@@ -83,7 +83,7 @@ for (let i = 0; i < 15; i++) {
 for (let i = 0; i < 18; i++) {
   trafficAgents.push({
     along: 'x', dir: 1,
-    lane: [2, 4, 6][i % 3] + (i % 2 ? 0.2 : -0.2),
+    lane: [2, 4, 6][i % 3] + (i % 2 ? 0.24 : -0.24),
     speed: 0.35 + hash01(i * 5.3) * 0.4, off: hash01(i * 4.9) * 8,
     color: CAR_COLORS[i % CAR_COLORS.length], ped: true, span: 1.2 + hash01(i * 6.1) * 2.2, base: hash01(i * 7.7) * 8,
   });
@@ -297,18 +297,21 @@ export function draw(now: number): void {
     polyFill(ctx, isl, '#6f9a5c');
     polyFill(ctx, isl, 'rgba(255,255,255,.05)');
   }
-  // roads: thick strokes along block boundaries (screen-uniform width), drawn before blocks
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const roadSegs: [number, number, number, number][] = [];
-  [2, 4, 6].forEach(gy => roadSegs.push([0, gy, S.MAP_W, gy]));
-  BLOCK_BANDS.forEach(bd => bd.segs.forEach((sg, i) => { if (i > 0) roadSegs.push([sg[0], bd.y0, sg[0], bd.y1]); }));
-  roadSegs.push([0, 0, S.MAP_W, 0], [S.MAP_W, 0, S.MAP_W, S.MAP_H], [S.MAP_W, S.MAP_H, 0, S.MAP_H], [0, S.MAP_H, 0, 0]);
-  ctx.strokeStyle = '#565d66'; ctx.lineWidth = 17;
-  roadSegs.forEach(sg => { const a = project(sg[0], sg[1]), b = project(sg[2], sg[3]); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); });
-  ctx.strokeStyle = 'rgba(0,0,0,.15)'; ctx.lineWidth = 19;
-  roadSegs.forEach(sg => { const a = project(sg[0], sg[1]), b = project(sg[2], sg[3]); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); });
-  ctx.strokeStyle = '#565d66'; ctx.lineWidth = 15;
-  roadSegs.forEach(sg => { const a = project(sg[0], sg[1]), b = project(sg[2], sg[3]); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); });
+  // roads: grid-space bands (avenues gy=2,4,6 and gx=3,6,9 plus a perimeter ring), 0.38 tiles wide
+  // so a 0.21-tile car on a +/-0.08 lane fits inside with margin at any zoom/fitScale.
+  const RW = 0.19;
+  const roadRect = (x0: number, y0: number, x1: number, y1: number) =>
+    polyFill(ctx, [project(x0, y0), project(x1, y0), project(x1, y1), project(x0, y1)], '#565d66');
+  [2, 4, 6].forEach(gy => roadRect(-0.25, gy - RW, S.MAP_W + 0.25, gy + RW));
+  [3, 6, 9].forEach(gx => roadRect(gx - RW, -0.25, gx + RW, S.MAP_H + 0.25));
+  roadRect(-0.25, -0.25, S.MAP_W + 0.25, RW);
+  roadRect(-0.25, S.MAP_H - RW, S.MAP_W + 0.25, S.MAP_H + 0.25);
+  roadRect(-0.25, -0.25, RW, S.MAP_H + 0.25);
+  roadRect(S.MAP_W - RW, -0.25, S.MAP_W + 0.25, S.MAP_H + 0.25);
+  const roadSegs: [number, number, number, number][] = [
+    [0, 2, S.MAP_W, 2], [0, 4, S.MAP_W, 4], [0, 6, S.MAP_W, 6],
+    [3, 0, 3, S.MAP_H], [6, 0, 6, S.MAP_H], [9, 0, 9, S.MAP_H],
+  ];
   // centre dashes along roads
   ctx.strokeStyle = 'rgba(245,215,110,.5)'; ctx.lineWidth = 2;
   roadSegs.forEach(sg => {
