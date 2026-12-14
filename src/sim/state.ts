@@ -141,8 +141,8 @@ export function addToPool(s: GameState, productId: string, qty: number, unitCost
   const total = slot.qty + qty;
   slot.avgCost = (slot.avgCost * slot.qty + unitCost * qty) / total;
   slot.quality = (slot.quality * slot.qty + quality * qty) / total;
-  slot.qty = Math.min(total, 6000);
-  slot.lastSource = slot.qty >= 6000 ? 'full' : slot.lastSource;
+  slot.qty = Math.min(total, 25000);
+  slot.lastSource = slot.qty >= 25000 ? 'full' : slot.lastSource;
 }
 export function takeFromPool(s: GameState, productId: string, qty: number): number {
   const slot = s.pool[productId];

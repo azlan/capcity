@@ -98,7 +98,7 @@ export function simulateDay(s: GameState): void {
   });
   s.facilities.filter(f => f.kind === 'store').forEach(f => {
     const cap = capacityOf(s, f);
-    const target = Math.min(cap * 2.2, 1500);
+    const target = cap * 2.2; // ~2 days of stock at current capacity (no absolute ceiling: maxed stores must be able to sell >1500/day)
     let need = Math.max(0, target - f.stockQty);
     if (need > 0) {
       const fromPool = takeFromPool(s, f.productId!, need);
