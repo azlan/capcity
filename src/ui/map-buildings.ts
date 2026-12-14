@@ -55,9 +55,6 @@ export function drawBuilding(ctx: any, f: Facility, now: number, opts?: { skipLa
   const center = project(x + 0.5, y + 0.5);
   const frontVert = project(x + 1, y + 1);
   ctx.save();
-  // ground shadow (screen ellipse ahead of the front corner)
-  ctx.fillStyle = 'rgba(20,35,25,.25)';
-  ctx.beginPath(); ctx.ellipse(center.x + 4, frontVert.y - 4, 34, 10, 0, 0, 7); ctx.fill();
   // slight per-site variation so buildings don't look stamped
   const bh = hash01(x * 41 + y * 67 + (f.productId ? f.productId.length * 7 : 3));
   ctx.translate(center.x, center.y); ctx.rotate((bh - 0.5) * 0.03);
@@ -451,7 +448,6 @@ export function drawBuilding(ctx: any, f: Facility, now: number, opts?: { skipLa
     const baseH = f.type === 'Office Building' ? 52 : f.type === 'Condo Development' ? 34 : 44;
     const h = baseH + f.up.capacity * 4 + f.up.quality * 2;
     const glass = f.type === 'Office Building' ? '#a8c8e8' : f.type === 'Condo Development' ? '#cfe3d8' : '#e6ddcb';
-    polyFill(ctx, tileDiamond(x, y, inset).map(p => ({ x: p.x + 14, y: p.y + 9 })), 'rgba(20,40,20,.16)'); // long sun shadow
     const box = isoBox(ctx, x + inset, y + inset, x + 1 - inset, y + 1 - inset, h, { top: '#6b7686', left: glass, right: '#9aa5b5' });
     const rsR = fitScale() * getZoom();
     if (f.type === 'Office Building') {
@@ -543,7 +539,6 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
   const fv = project(x + 1, y + 1);
   ctx.save();
   ctx.fillStyle = 'rgba(20,35,25,.25)';
-  ctx.beginPath(); ctx.ellipse(c.x + 4, fv.y - 4, 30, 8, 0, 0, 7); ctx.fill();
   const prodEmoji = rf.productId ? (PROD_EMOJI[rf.productId] || emoji) : emoji;
   if (rf.kind === 'primary') {
     const pid = rf.productId || '';
@@ -727,7 +722,6 @@ export function drawNeutralBuilding(ctx: any, neu: NeutralPlot, now: number): vo
   const h = hash01(x * 7 + y * 13 + neu.cityId * 3);
   ctx.save();
   ctx.fillStyle = 'rgba(20,35,25,.22)';
-  ctx.beginPath(); ctx.ellipse(c.x + 3, fv.y - 3, 26, 7, 0, 0, 7); ctx.fill();
   if (neu.kind === 'house') {
     const bodies = ['#e8dcc8', '#d9c8a9', '#cfd8dc', '#e3cdb4'];
     const roofs = ['#b0604c', '#7a8a9a', '#a37a4a', '#5d7a6a'];
@@ -796,7 +790,7 @@ export function drawPlayerLabel(ctx: any, f: Facility, now: number): void {
   else if (f.kind === 'realestate') hgt = f.type === 'Office Building' ? 61 : f.type === 'Condo Development' ? 34 : 52;
   else if (f.kind === 'support') hgt = 13;
   const c = project(x + 0.5, y + 0.5);
-  const ly = c.y - hgt - 10;
+  const ly = c.y - hgt * fitScale() * getZoom() - 10;
   const w = drawLabelPill(ctx, c.x, ly, lbl, '#fca311');
   if (lv > 0) { ctx.fillStyle = '#ffd23f'; for (let i = 0; i < Math.min(lv, 8); i++) { ctx.beginPath(); ctx.arc(c.x - (Math.min(lv, 8) - 1) * 4 + i * 8, ly - 12, 2.4, 0, 7); ctx.fill(); } }
   if (warn) drawWarnBadge(ctx, c.x + w / 2 + 9, ly, now, warn);
@@ -812,5 +806,5 @@ export function drawRivalLabel(ctx: any, rf: RivalFacility, color: string, rival
   let lbl = shortName + ' · ' + (rf.productId ? S.P[rf.productId].name : rf.type);
   if (lbl.length > 18) lbl = lbl.slice(0, 17) + '…';
   const c = project(x + 0.5, y + 0.5);
-  drawLabelPill(ctx, c.x, c.y - hgt - 10, lbl, color);
+  drawLabelPill(ctx, c.x, c.y - hgt * fitScale() * getZoom() - 10, lbl, color);
 }

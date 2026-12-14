@@ -66,14 +66,15 @@ export function isoBox(ctx: any, gx0: number, gy0: number, gx1: number, gy1: num
   const right = project(gx1, gy0);
   const front = project(gx1, gy1);
   const left = project(gx0, gy1);
-  const up = (p: Pt): Pt => ({ x: p.x, y: p.y - height });
+  const H = height * fitScale() * zoom; // heights scale with footprint (fit + zoom), else buildings pancake at high zoom
+  const up = (p: Pt): Pt => ({ x: p.x, y: p.y - H });
   const leftFace = [left, front, up(front), up(left)];
   const rightFace = [front, right, up(right), up(front)];
   const top = [up(back), up(right), up(front), up(left)];
   polyFill(ctx, leftFace, colors.left);
   polyFill(ctx, rightFace, colors.right);
   polyFill(ctx, top, colors.top);
-  const topCenter = { x: (back.x + front.x) / 2, y: (back.y + front.y) / 2 - height };
+  const topCenter = { x: (back.x + front.x) / 2, y: (back.y + front.y) / 2 - H };
   return { top, leftFace, rightFace, front, topCenter };
 }
 /** Bilinear point on a quad face: u along bottom edge, v from bottom (0) to top (1). */

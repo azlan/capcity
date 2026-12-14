@@ -12,8 +12,6 @@ export function seasonTone(day: number): TreeTone {
 }
 export function drawTree(x, y, s, tone?: TreeTone) {
   const t = tone || { dark: '#3e7d32', mid: '#4c8f3e', light: '#579e47', hi: 'rgba(190,230,160,.7)' };
-  ctx.fillStyle = 'rgba(20,40,20,.22)';
-  ctx.beginPath(); ctx.ellipse(x + 3 * s, y + 8 * s, 9 * s, 3.5 * s, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#7a4a2b'; ctx.fillRect(x - 1.5 * s, y, 3 * s, 9 * s);
   if (hash01(x * 3.1 + y * 7.7) < 0.35) { // pine: stacked triangles
     ctx.fillStyle = t.dark;

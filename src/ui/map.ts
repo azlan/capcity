@@ -141,21 +141,11 @@ export function draw(now: number): void {
     ctx.fillStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(20,40,20,.07)';
     circle(hash01(i * 3.1) * canvas.width, hash01(i * 7.7) * canvas.height, 1 + hash01(i) * 2.2, ctx.fillStyle);
   }
-  // drifting cloud shadows over the whole city
-  ctx.fillStyle = 'rgba(30,55,35,.07)';
-  for (let i = 0; i < 5; i++) {
-    const spanC = cssW + 520;
-    const raw = hash01(i * 7.3) * spanC + (now / 1000) * (6 + (i % 3) * 3) * (i % 2 ? 1 : -1);
-    const cx = ((raw % spanC) + spanC) % spanC - 260;
-    ctx.beginPath(); ctx.ellipse(cx, hash01(i * 3.9) * cssH, 170 + hash01(i * 5) * 120, 52 + hash01(i * 9) * 36, 0.3, 0, 7); ctx.fill();
-  }
   // island plinth under the city (diorama base + soft shadow)
   {
     const isl = [project(-1.6, -1.6), project(25.6, -1.6), project(25.6, 19.6), project(-1.6, 19.6)];
     const skirt = isl.map(p => ({ x: p.x, y: p.y + 16 }));
     ctx.fillStyle = 'rgba(20,40,25,.35)';
-    const shB = project(25.6, 19.6);
-    ctx.beginPath(); ctx.ellipse(shB.x, shB.y + 14, 470 * getZoom(), 48 * getZoom(), 0, 0, 7); ctx.fill();
     polyPath(ctx, [isl[3], isl[2], skirt[2], skirt[3]]); ctx.fillStyle = '#55744a'; ctx.fill();
     polyPath(ctx, [isl[1], isl[2], skirt[2], skirt[1]]); ctx.fillStyle = '#44603c'; ctx.fill();
     polyFill(ctx, isl, '#6f9a5c');
