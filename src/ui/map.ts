@@ -5,7 +5,7 @@ import { G } from './app-state.js';
 import { $, fmt$, KIND_COLOR } from './format.js';
 import { toast } from './feedback.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
-import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan, setCanvasSize, fitScale } from './iso.js';
+import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan, setCanvasSize } from './iso.js';
 import { drawBuilding, drawRivalBuilding } from './map-buildings.js';
 import { renderAll, renderBuild } from './panels.js';
 import { renderSelected } from './panel-selected.js';
@@ -77,151 +77,6 @@ function blockPoly(b: CityBlock, shrink = 0.09) {
 
 // ---------- Ambient traffic in grid space (avenues are grid lines) ----------
 const CAR_COLORS = ['#d64545', '#3a78e8', '#f4f6fa', '#ffd23f', '#2a9d8f', '#8a94a6', '#e56399'];
-interface TrafficAgent { along: 'x' | 'y'; dir: number; lane: number; speed: number; off: number; color: string; ped: boolean; span?: number; base?: number; len?: number }
-const trafficAgents: TrafficAgent[] = [];
-for (let i = 0; i < 15; i++) {
-  const alongX = i < 9;
-  const dir = i % 2 ? 1 : -1;
-  const laneBase = alongX ? [3, 6, 9, 12, 15][i % 5] : [3, 6, 9, 12, 15, 18, 21][i % 7];
-  trafficAgents.push({
-    along: alongX ? 'x' : 'y', dir, lane: laneBase + (dir > 0 ? -0.08 : 0.08),
-    speed: 0.32 + hash01(i * 3.7) * 0.5, off: hash01(i * 9.1) * 14,
-    color: CAR_COLORS[i % CAR_COLORS.length], ped: false, len: [0.37, 0.44, 0.52, 0.40, 0.48][i % 5] + (hash01(i * 6.3) - 0.5) * 0.02, // footprint length in tiles (hatch / sedan / van mix)
-  });
-}
-for (let i = 0; i < 18; i++) {
-  trafficAgents.push({
-    along: 'x', dir: 1,
-    lane: [3, 6, 9, 12, 15][i % 5] + (i % 2 ? 0.24 : -0.24),
-    speed: 0.35 + hash01(i * 5.3) * 0.4, off: hash01(i * 4.9) * 8,
-    color: CAR_COLORS[i % CAR_COLORS.length], ped: true, span: 1.2 + hash01(i * 6.1) * 2.2, base: hash01(i * 7.7) * 8,
-  });
-}
-function shade(hex: string, f: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const r = Math.min(255, Math.round(((n >> 16) & 255) * f)), g = Math.min(255, Math.round(((n >> 8) & 255) * f)), b = Math.min(255, Math.round((n & 255) * f));
-  return 'rgb(' + r + ',' + g + ',' + b + ')';
-}
-// Isometric car: low-poly extrusion in travel-axis (a) / cross (b) / height space.
-// The lower body carries a sloped hood and trunk deck; the narrower upper extrusion
-// is the glass cabin (sedan/hatchback) or a van's cab + cargo box, picked by footprint
-// length. Only viewer-visible surfaces are drawn: the near long side (+b), the
-// grid-positive end, and every top strip (each slope owns a screen band from above).
-function drawIsoCar(gx: number, gy: number, along: 'x' | 'y', dir: number, color: string, lenT = 0.42): void {
-  const s = fitScale() * getZoom();
-  const L = lenT, W = 0.21;
-  const base = project(gx, gy);
-
-  const dux = along === 'x' ? dir : 0, duy = along === 'y' ? dir : 0;
-  const dvx = along === 'y' ? 1 : 0, dvy = along === 'x' ? 1 : 0;
-  const P = (u: number, v: number, h: number) => {
-    const p = project(gx + dux * u + dvx * v, gy + duy * u + dvy * v);
-    return { x: p.x, y: p.y - h };
-  };
-  const ang = along === 'x' ? 0.46365 : -0.46365;      // screen angle of the length axis
-  const Hb = (5.6 + lenT * 3) * s;                     // beltline height
-
-  // Cabin profile in fractions of the car length: rear base/top, roof front, windshield base.
-  let rearBase: number, rearTop: number, frontTop: number, frontBase: number, roofH: number;
-  if (lenT < 0.40) {
-    rearBase = -0.46; rearTop = -0.26; frontTop = 0.10; frontBase = 0.30; roofH = Hb + 4.9 * s; // hatchback
-  } else if (lenT < 0.47) {
-    rearBase = -0.32; rearTop = -0.17; frontTop = 0.12; frontBase = 0.30; roofH = Hb + 4.7 * s; // sedan
-  } else {
-    rearBase = -0.44; rearTop = -0.33; frontTop = 0.20; frontBase = 0.34; roofH = Hb + 5.4 * s; // wagon / van
-  }
-  const noseH = Hb - 0.55 * s, tailH = Hb - 0.4 * s, hoodBackH = Hb + 0.35 * s;
-  const hoodH = (f: number) => hoodBackH + (noseH - hoodBackH) * (f - frontBase) / (0.5 - frontBase);
-
-  const bodyTop = shade(color, 1.20), hoodCol = shade(color, 1.08);
-  const sideCol = color, endCol = shade(color, 0.86), pillar = shade(color, 0.9);
-  const glass = '#a7cbe8', glassDark = '#7d9fc0';
-
-  // soft two-layer ground shadow
-  ctx.fillStyle = 'rgba(18,28,18,.16)';
-  ctx.beginPath(); ctx.ellipse(base.x + 3 * s, base.y + 4 * s, (lenT * 48 + 8) * s, 10 * s, ang, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(18,28,18,.22)';
-  ctx.beginPath(); ctx.ellipse(base.x + 2 * s, base.y + 3 * s, (lenT * 40 + 5) * s, 7 * s, ang, 0, 7); ctx.fill();
-
-  const wheel = (f: number, side: number, far: boolean) => {
-    const p = P(f * L, side * (W / 2 + 0.012), 2.2 * s);
-    ctx.fillStyle = far ? '#171a1f' : '#21262d';
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, 2.5 * s, 1.95 * s, ang, 0, 7); ctx.fill();
-    if (!far) circle(p.x, p.y - 0.1 * s, 0.9 * s, '#aeb6c0');
-  };
-  wheel(0.29, -1, true); wheel(-0.29, -1, true);       // far wheels behind the body
-
-  const topSeg = (f0: number, h0: number, f1: number, h1: number, fill: string) =>
-    polyFill(ctx, [P(f0 * L, -W / 2, h0), P(f1 * L, -W / 2, h1), P(f1 * L, W / 2, h1), P(f0 * L, W / 2, h0)], fill);
-  topSeg(-0.5, tailH, rearBase, Hb, shade(color, 1.05));   // sloped trunk lid
-  topSeg(rearBase, Hb, rearTop, roofH, glassDark);         // rear window
-  topSeg(rearTop, roofH, frontTop, roofH, bodyTop);        // roof
-  topSeg(frontTop, roofH, frontBase, Hb, glass);           // windshield
-  topSeg(frontBase, hoodBackH, 0.5, noseH, hoodCol);       // sloped hood
-
-  // subtle hood crease
-  const c0 = frontBase + 0.04, c1 = 0.46;
-  polyFill(ctx, [P(c0 * L, -0.018, hoodH(c0) + 0.1 * s), P(c1 * L, -0.018, hoodH(c1) + 0.1 * s),
-                 P(c1 * L, 0.018, hoodH(c1) + 0.1 * s), P(c0 * L, 0.018, hoodH(c0) + 0.1 * s)], 'rgba(255,255,255,.22)');
-
-  // near side silhouette (profile edges form the pillars)
-  polyFill(ctx, [P(-L / 2, W / 2, 0), P(L / 2, W / 2, 0), P(L / 2, W / 2, noseH),
-                 P(frontBase * L, W / 2, hoodBackH), P(frontTop * L, W / 2, roofH),
-                 P(rearTop * L, W / 2, roofH), P(rearBase * L, W / 2, Hb), P(-L / 2, W / 2, tailH)], sideCol);
-  // side glass, B-pillar, door seam, handle
-  polyFill(ctx, [P((rearBase + 0.035) * L, W / 2, Hb + 0.55 * s), P((rearTop + 0.025) * L, W / 2, roofH - 0.75 * s),
-                 P((frontTop - 0.025) * L, W / 2, roofH - 0.75 * s), P((frontBase - 0.045) * L, W / 2, Hb + 0.5 * s)], glass);
-  polyFill(ctx, [P(-0.015 * L, W / 2, Hb + 0.55 * s), P(0.03 * L, W / 2, Hb + 0.55 * s),
-                 P(0.03 * L, W / 2, roofH - 0.5 * s), P(-0.015 * L, W / 2, roofH - 0.5 * s)], pillar);
-  polyFill(ctx, [P(0.005 * L, W / 2, 2.6 * s), P(0.03 * L, W / 2, 2.6 * s),
-                 P(0.03 * L, W / 2, Hb + 0.5 * s), P(0.005 * L, W / 2, Hb + 0.5 * s)], shade(color, 0.72));
-  const hp = P(-0.09 * L, W / 2, Hb - 1.0 * s);
-  circle(hp.x, hp.y, 0.7 * s, shade(color, 0.66));
-
-  // details only on the end face that actually faces the camera (front when dir > 0)
-  if (dir > 0) {
-    const fF = [P(L / 2, -W / 2, 0), P(L / 2, W / 2, 0), P(L / 2, W / 2, noseH), P(L / 2, -W / 2, noseH)];
-    polyFill(ctx, fF, endCol);
-    faceQuad(ctx, fF, 0.04, 0.96, 0.10, 0.30, '#565e68');   // bumper
-    faceQuad(ctx, fF, 0.34, 0.66, 0.34, 0.60, '#39404a');   // grille
-    faceQuad(ctx, fF, 0.08, 0.31, 0.52, 0.74, '#fff2bf');   // headlamps
-    faceQuad(ctx, fF, 0.69, 0.92, 0.52, 0.74, '#fff2bf');
-  } else {
-    const fR = [P(-L / 2, -W / 2, 0), P(-L / 2, W / 2, 0), P(-L / 2, W / 2, tailH), P(-L / 2, -W / 2, tailH)];
-    polyFill(ctx, fR, shade(color, 0.74));
-    faceQuad(ctx, fR, 0.04, 0.96, 0.10, 0.30, '#565e68');   // bumper
-    faceQuad(ctx, fR, 0.07, 0.30, 0.50, 0.72, '#ec4b4b');   // taillamps
-    faceQuad(ctx, fR, 0.70, 0.93, 0.50, 0.72, '#ec4b4b');
-    faceQuad(ctx, fR, 0.40, 0.60, 0.32, 0.48, '#e7e1ce');   // plate
-  }
-  wheel(0.29, 1, false); wheel(-0.29, 1, false);            // near wheels in front of the body
-}
-function drawTraffic(now: number): void {
-  const t = now / 1000;
-  trafficAgents.forEach(a => {
-    if (a.ped) {
-      const range = a.span!;
-      const ph = ((t * a.speed + a.off) % (range * 2)) / range;
-      const along = ph < 1 ? ph : 2 - ph;
-      const p = project(a.base! + along * range, a.lane);
-      ctx.fillStyle = 'rgba(20,30,20,.3)';
-      ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 3, 1.4, 0, 0, 7); ctx.fill();
-      const swing = Math.sin(now / 180 + a.off * 1.7) * 2.6;
-      ctx.strokeStyle = 'rgba(40,35,30,.85)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(p.x, p.y + 1); ctx.lineTo(p.x + swing, p.y + 6); ctx.moveTo(p.x, p.y + 1); ctx.lineTo(p.x - swing, p.y + 6); ctx.stroke();
-      circle(p.x, p.y - 3, 2.1, '#f2c79b');
-      ctx.fillStyle = a.color; ctx.fillRect(p.x - 1.8, p.y - 1, 3.6, 5);
-      return;
-    }
-    const span = (a.along === 'x' ? S.MAP_W : S.MAP_H) + 2;
-    const prog = ((t * a.speed + a.off) % span) - 1;
-    const g = a.dir > 0 ? prog : span - 2 - prog;
-    const gx = a.along === 'x' ? g : a.lane;
-    const gy = a.along === 'x' ? a.lane : g;
-    drawIsoCar(gx, gy, a.along, a.dir, a.color, a.len);
-  });
-}
-
 // ---------- Tile decorations ----------
 function drawParkingLot(x: number, y: number): void {
   const pts = [project(x + 0.14, y + 0.52), project(x + 0.88, y + 0.52), project(x + 0.88, y + 0.92), project(x + 0.14, y + 0.92)];
@@ -392,7 +247,6 @@ export function draw(now: number): void {
     for (let i = 0; i < 5; i++) polyFill(ctx, [project(gx - 0.34 + i * 0.16, gy - 0.2), project(gx - 0.22 + i * 0.16, gy - 0.2), project(gx - 0.22 + i * 0.16, gy + 0.2), project(gx - 0.34 + i * 0.16, gy + 0.2)], 'rgba(255,255,255,.5)');
     for (let i = 0; i < 5; i++) polyFill(ctx, [project(gx - 0.2, gy - 0.34 + i * 0.16), project(gx + 0.2, gy - 0.34 + i * 0.16), project(gx + 0.2, gy - 0.22 + i * 0.16), project(gx - 0.2, gy - 0.22 + i * 0.16)], 'rgba(255,255,255,.5)');
   }));
-  drawTraffic(now);
   // hover ground highlight (before buildings)
   if (G.hoverTile) {
     const { x, y } = G.hoverTile;

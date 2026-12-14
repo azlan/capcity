@@ -4,7 +4,7 @@ import type { Facility, RivalFacility } from '../sim/index.js';
 import { G } from './app-state.js';
 import { PROD_EMOJI, KIND_COLOR } from './format.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
-import { project, tileDiamond, polyFill, isoBox, faceQuad, fitScale, getZoom } from './iso.js';
+import { project, tileDiamond, polyFill, isoBox, faceQuad, facePoint, fitScale, getZoom } from './iso.js';
 
 function buildingEmoji(f: Facility): string {
   const optEmoji = (S.ALL_BUILD.find(o => o.type === f.type && o.product === f.productId) || {}).emoji;
@@ -18,6 +18,35 @@ function faceWindows(ctx: any, face: any[], cols: number, rows: number, litSeed:
       0.14 + (j * 0.68) / rows, 0.14 + ((j + 0.62) * 0.68) / rows,
       lit ? (hash01(litSeed * 3 + i * 17 + j * 29) < 0.35 ? '#cfe8ff' : litColor) : 'rgba(50,70,95,.55)');
   }
+}
+
+/** Pitched (gable) roof sitting on an isoBox top face ([back, right, front, left] points). */
+function pitchedRoof(ctx: any, top: any[], rh: number, slopeA: string, slopeB: string, gable: string): void {
+  const [A, B, C, D] = top;
+  const R1 = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 - rh };
+  const R2 = { x: (D.x + C.x) / 2, y: (D.y + C.y) / 2 - rh };
+  polyFill(ctx, [D, C, R2], gable); // front gable triangle
+  polyFill(ctx, [A, D, R2, R1], slopeA);
+  polyFill(ctx, [B, C, R2, R1], slopeB);
+}
+/** Text/emoji drawn along a slanted iso face (facade signage). */
+function faceText(ctx: any, face: any[], u: number, v: number, angle: number, text: string, size: number, color: string): void {
+  const p = facePoint(face, u, v);
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(angle);
+  ctx.font = Math.round(size) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = color;
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+/** Rooftop billboard sign on two posts, facing the viewer. */
+function billboard(ctx: any, cx: number, cy: number, w: number, h: number, fill: string, emoji: string, rs: number): void {
+  ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1.2, 2 * rs);
+  ctx.beginPath(); ctx.moveTo(cx - w * 0.28, cy + h * 0.2); ctx.lineTo(cx - w * 0.28, cy + h * 0.2 + 9 * rs);
+  ctx.moveTo(cx + w * 0.28, cy + h * 0.2); ctx.lineTo(cx + w * 0.28, cy + h * 0.2 + 9 * rs); ctx.stroke();
+  ctx.fillStyle = fill;
+  roundRect(cx - w / 2, cy - h / 2, w, h, 3 * rs); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = Math.max(1, 1.4 * rs); ctx.stroke();
+  ctx.font = Math.round(11 * rs) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+  ctx.fillText(emoji, cx, cy + 1);
 }
 
 export function drawBuilding(ctx: any, f: Facility, now: number): void {
@@ -95,9 +124,31 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
     }
     iconDisc(x + 0.84, y + 0.16, -8, 10, 14);
   } else if (f.kind === 'factory') {
-    const palettes = [['#e89b4a', '#c07a30', '#9a6a3d'], ['#d97b4f', '#b85f3a', '#8a5638'], ['#8fa3b8', '#6f8499', '#5d6d7d'], ['#a8b596', '#869671', '#71805f'], ['#c9a86a', '#a9884e', '#8a6f3f']];
-    const pal = palettes[Math.floor(hash01(x * 19 + y * 23) * 5) % 5];
-    const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, 19 + f.up.capacity * 2, { top: pal[2], left: pal[0], right: pal[1] });
+    // Distinct factory designs per product: signature palette + a characteristic side prop.
+    const FACTORY_STYLES: Record<string, { pal: [string, string, string]; prop: string }> = {
+      flour: { pal: ['#d9b96a', '#bfa04e', '#9a7f3d'], prop: 'silo' },
+      bread: { pal: ['#e0a05a', '#c47f3d', '#9a6230'], prop: 'awning' },
+      cake: { pal: ['#e8a7c3', '#d17ba2', '#b25a84'], prop: 'bunting' },
+      cheese: { pal: ['#eef2f6', '#d7e2ee', '#aebfd2'], prop: 'churn' },
+      lumber: { pal: ['#b08968', '#8f6b4a', '#6f5138'], prop: 'logs' },
+      furniture: { pal: ['#c98a5a', '#a96f42', '#85603c'], prop: 'showroom' },
+      fabric: { pal: ['#7fb5b0', '#5d9691', '#4a7a76'], prop: 'bolts' },
+      apparel: { pal: ['#b39ddb', '#9578c9', '#7760ad'], prop: 'awning' },
+      steel: { pal: ['#8a8f98', '#6d727b', '#4f545e'], prop: 'furnace' },
+      tools: { pal: ['#9aa5ad', '#7d8894', '#626d78'], prop: 'anvil' },
+      plastic: { pal: ['#9fd3d9', '#74b6c2', '#58949f'], prop: 'tanks' },
+      circuit: { pal: ['#7fa6d9', '#5d87bd', '#476c99'], prop: 'dish' },
+      electronics: { pal: ['#a8b6e8', '#8798cf', '#6a7cb3'], prop: 'dish' },
+      toys: { pal: ['#f2a65a', '#e8873a', '#c96a28'], prop: 'bunting' },
+      autos: { pal: ['#5d6d7e', '#46586a', '#37485a'], prop: 'showroom' },
+    };
+    const rsF = fitScale() * getZoom();
+    const style = FACTORY_STYLES[f.productId || ''] || { pal: ['#e89b4a', '#c07a30', '#9a6a3d'] as [string, string, string], prop: 'none' };
+    const pal = style.pal;
+    const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, 19 + f.up.capacity * 2, { top: shadeHex(pal[0], 1.22), left: pal[0], right: pal[1] });
+    if (['flour', 'bread', 'cake', 'lumber', 'furniture', 'fabric', 'apparel'].includes(f.productId || '')) {
+      pitchedRoof(ctx, box.top, 7 * rsF, shadeHex(pal[0], 1.12), shadeHex(pal[1], 1.05), pal[1]);
+    }
     // roof inset panel
     const tc = box.topCenter;
     polyFill(ctx, box.top.map(p => ({ x: tc.x + (p.x - tc.x) * 0.55, y: tc.y + (p.y - tc.y) * 0.55 })), 'rgba(255,255,255,.20)');
@@ -112,32 +163,129 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
       }
       ctx.globalAlpha = 1;
     }
-    faceWindows(ctx, box.leftFace, 3, 1, x * 17 + y * 7);
-    faceWindows(ctx, box.rightFace, 3, 1, x * 29 + y * 11);
+    faceWindows(ctx, box.leftFace, 3, 1, x * 17 + y * 7, style.prop === 'furnace' ? '#ffb35c' : '#ffe9a8');
+    faceWindows(ctx, box.rightFace, 3, 1, x * 29 + y * 11, style.prop === 'furnace' ? '#ffb35c' : '#ffe9a8');
     faceQuad(ctx, box.leftFace, 0.4, 0.6, 0, 0.42, '#5d4a33'); // door
+    faceQuad(ctx, box.leftFace, 0.06, 0.94, 0.82, 0.97, pal[1]); // facade sign band
+    faceText(ctx, box.leftFace, 0.5, 0.895, 0.46365, buildingEmoji(f), 10 * rsF, '#ffffff');
+    // characteristic side prop per product
+    switch (style.prop) {
+      case 'silo':
+        isoBox(ctx, x + 0.78, y + 0.3, x + 0.95, y + 0.5, 27, { top: '#e8edf2', left: '#c3cedd', right: '#9fb0c4' });
+        break;
+      case 'churn':
+        isoBox(ctx, x + 0.03, y + 0.62, x + 0.15, y + 0.8, 9, { top: '#dbeafe', left: '#f4f6fa', right: '#b9c9dc' });
+        isoBox(ctx, x + 0.16, y + 0.72, x + 0.26, y + 0.88, 7, { top: '#dbeafe', left: '#f4f6fa', right: '#b9c9dc' });
+        break;
+      case 'logs':
+        for (let i = 0; i < 3; i++) {
+          const p = project(x + 0.22, y + 0.88 + i * 0.09);
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(0.46365);
+          ctx.fillStyle = '#8a5a33'; roundRect(-11 * rsF, -3 * rsF, 22 * rsF, 6 * rsF, 3 * rsF); ctx.fill();
+          ctx.fillStyle = '#d9b380'; ctx.beginPath(); ctx.arc(-9 * rsF, 0, 2.6 * rsF, 0, 7); ctx.fill();
+          ctx.restore();
+        }
+        break;
+      case 'furnace':
+        if (f.lastProduced > 0) {
+          const chTop = project(x + 0.26, y + 0.21);
+          for (let i = 0; i < 4; i++) {
+            const fl = hash01(x * 13 + i * 7 + Math.floor(now / 130));
+            ctx.globalAlpha = 0.5 + fl * 0.5;
+            circle(chTop.x + (hash01(i * 31 + x) - 0.5) * 8 * rsF, chTop.y - 36 * rsF - fl * 8 * rsF, (1.2 + fl * 1.4) * rsF, '#ffb35c');
+          }
+          ctx.globalAlpha = 1;
+        }
+        break;
+      case 'tanks':
+        isoBox(ctx, x + 0.6, y + 0.08, x + 0.79, y + 0.29, 15, { top: '#d7e6ee', left: '#aebfd2', right: '#8aa2ba' });
+        isoBox(ctx, x + 0.79, y + 0.2, x + 0.96, y + 0.4, 12, { top: '#d7e6ee', left: '#aebfd2', right: '#8aa2ba' });
+        break;
+      case 'dish': {
+        ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1.4, 2 * rsF);
+        ctx.beginPath(); ctx.moveTo(tc.x, tc.y); ctx.lineTo(tc.x, tc.y - 11 * rsF); ctx.stroke();
+        ctx.fillStyle = '#d7dee8';
+        ctx.beginPath(); ctx.arc(tc.x + 5 * rsF, tc.y - 11 * rsF, 6 * rsF, -0.4, 2.2); ctx.lineTo(tc.x + 5 * rsF, tc.y - 11 * rsF); ctx.closePath(); ctx.fill();
+        circle(tc.x, tc.y - 12 * rsF, 1.8 * rsF, Math.sin(now / 400 + x) > 0 ? '#ff4757' : '#ffb3ba');
+        break;
+      }
+      case 'bunting': {
+        const e0 = box.top[3], e1 = box.top[2];
+        const flagCols = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#f78c6b'];
+        ctx.strokeStyle = 'rgba(60,50,40,.6)'; ctx.lineWidth = Math.max(1, 1.2 * rsF);
+        ctx.beginPath();
+        for (let i = 0; i <= 5; i++) {
+          const t = i / 5;
+          const px = e0.x + (e1.x - e0.x) * t, py = e0.y + (e1.y - e0.y) * t + Math.sin(t * Math.PI) * 5 * rsF;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        for (let i = 0; i < 5; i++) {
+          const t = (i + 0.5) / 5;
+          const px = e0.x + (e1.x - e0.x) * t, py = e0.y + (e1.y - e0.y) * t + Math.sin(t * Math.PI) * 5 * rsF;
+          const fw = 6 * rsF;
+          polyFill(ctx, [{ x: px - fw / 2, y: py }, { x: px + fw / 2, y: py }, { x: px, y: py + 6 * rsF }], flagCols[i % flagCols.length]);
+        }
+        break;
+      }
+      case 'awning': {
+        const awnCol = f.productId === 'apparel' ? '#7b5ea7' : '#d64545';
+        for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, 0.3 + i * 0.07, 0.3 + (i + 1) * 0.07, 0.52, 0.72, i % 2 ? '#ffffff' : awnCol);
+        break;
+      }
+      case 'bolts':
+        isoBox(ctx, x + 0.03, y + 0.58, x + 0.2, y + 0.74, 5, { top: '#5d9691', left: '#7fb5b0', right: '#4a7a76' });
+        isoBox(ctx, x + 0.05, y + 0.6, x + 0.21, y + 0.75, 9, { top: '#a8d8d2', left: '#7fb5b0', right: '#5d9691' });
+        isoBox(ctx, x + 0.07, y + 0.62, x + 0.22, y + 0.76, 13, { top: '#d3ece8', left: '#7fb5b0', right: '#5d9691' });
+        break;
+      case 'anvil':
+        isoBox(ctx, x + 0.04, y + 0.66, x + 0.2, y + 0.82, 6, { top: '#3d4756', left: '#2e3742', right: '#232b34' });
+        isoBox(ctx, x + 0.07, y + 0.69, x + 0.24, y + 0.8, 10, { top: '#4a5768', left: '#3d4756', right: '#2e3742' });
+        break;
+      case 'showroom':
+        faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.08, 0.55, '#cfe8ff');
+        faceQuad(ctx, box.rightFace, 0.08, 0.92, 0.08, 0.55, '#a8c8e8');
+        billboard(ctx, tc.x, tc.y - 13 * rsF, 30 * rsF, 13 * rsF, pal[1], buildingEmoji(f), rsF);
+        break;
+    }
     const fp = box.front;
-    drawIcon(fp.x, fp.y - 12, 11, buildingEmoji(f), 16);
-  } else if (f.kind === 'store') {
-    const col = KIND_COLOR[f.kind];
-    const box = isoBox(ctx, x + 0.14, y + 0.18, x + 0.87, y + 0.87, 13, { top: col, left: '#f4f6fa', right: '#c3cedd' });
-    // sign band along the top of the right face
-    faceQuad(ctx, box.rightFace, 0.06, 0.94, 0.8, 1.0, col);
+    drawIcon(fp.x, fp.y - 12, 11, buildingEmoji(f), 16);  } else if (f.kind === 'store') {
+    const STORE_AWNS: Record<string, string> = { bread: '#d64545', cheese: '#f2b705', cake: '#e56399', furniture: '#b07a45', apparel: '#7b5ea7', electronics: '#3a78e8', toys: '#2a9d8f', autos: '#374151' };
+    const awn = STORE_AWNS[f.productId || ''] || '#d64545';
+    const isShowroom = f.type === 'Showroom';
+    const rsS = fitScale() * getZoom();
+    const box = isoBox(ctx, x + 0.14, y + 0.18, x + 0.87, y + 0.87, isShowroom ? 17 : 13, { top: awn, left: '#f4f6fa', right: '#c3cedd' });
+    if (!isShowroom && ['bread', 'cheese', 'cake', 'furniture', 'apparel'].includes(f.productId || '')) {
+      pitchedRoof(ctx, box.top, 6 * rsS, shadeHex(awn, 1.12), shadeHex(awn, 0.85), '#f4f6fa');
+    }
+    // sign band along the top of the right face, in the store's signature colour
+    faceQuad(ctx, box.rightFace, 0.06, 0.94, 0.8, 1.0, awn);
+    faceText(ctx, box.rightFace, 0.5, 0.9, -0.46365, buildingEmoji(f), 9 * rsS, '#ffffff');
     // striped awning along the top of the left face
-    const awn = ['#d64545', '#2a9d8f', '#7b5ea7', '#e8873a', '#3a78e8'][Math.floor(hash01(x * 13 + y * 29) * 5) % 5];
     for (let i = 0; i < 8; i++) faceQuad(ctx, box.leftFace, i / 8, (i + 1) / 8, 0.52, 0.76, i % 2 ? '#ffffff' : awn);
-    // shop window on the left face with the product inside
-    faceQuad(ctx, box.leftFace, 0.22, 0.78, 0.06, 0.48, '#bfe3ff');
-    const wc = { x: box.front.x - 14, y: box.front.y - 9 };
-    drawIcon(wc.x, wc.y, 10, buildingEmoji(f), 14);
-    faceQuad(ctx, box.rightFace, 0.62, 0.9, 0.05, 0.5, '#8a4a33'); // side door
-  } else if (f.kind === 'media') {
+    if (isShowroom) {
+      // all-glass showroom front
+      faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.06, 0.6, '#cfe8ff');
+      faceQuad(ctx, box.rightFace, 0.08, 0.5, 0.06, 0.6, '#a8c8e8');
+      faceQuad(ctx, box.rightFace, 0.62, 0.9, 0.05, 0.5, '#8a4a33'); // side door
+      ctx.font = Math.round(17 * rsS) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🚗', box.topCenter.x, box.topCenter.y + 1); // car logo on the roof
+    } else {
+      // shop window on the left face with the product inside
+      faceQuad(ctx, box.leftFace, 0.22, 0.78, 0.06, 0.48, '#bfe3ff');
+      const wc = { x: box.front.x - 14, y: box.front.y - 9 };
+      drawIcon(wc.x, wc.y, 10, buildingEmoji(f), 14);
+      faceQuad(ctx, box.rightFace, 0.62, 0.9, 0.05, 0.5, '#8a4a33'); // side door
+    }  } else if (f.kind === 'media') {
     if (f.type === 'Newspaper') {
       const box = isoBox(ctx, x + 0.16, y + 0.24, x + 0.86, y + 0.86, 16, { top: '#8a7f68', left: '#e8e2d5', right: '#c9c0ab' });
+      pitchedRoof(ctx, box.top, 6 * fitScale() * getZoom(), '#a3937a', '#8a7f68', '#e8e2d5');
       faceWindows(ctx, box.leftFace, 3, 1, x * 7 + y);
       faceWindows(ctx, box.rightFace, 3, 1, x * 11 + y);
       drawIcon(box.front.x, box.front.y - 10, 11, '📰', 16);
     } else {
       const base = isoBox(ctx, x + 0.24, y + 0.42, x + 0.78, y + 0.86, 9, { top: '#8a3a5c', left: '#e56399', right: '#c14b7e' });
+      billboard(ctx, base.topCenter.x, base.topCenter.y - 8 * fitScale() * getZoom(), 30 * fitScale() * getZoom(), 12 * fitScale() * getZoom(), '#8a3a5c', buildingEmoji(f), fitScale() * getZoom());
       const footL = project(x + 0.26, y + 0.82), footR = project(x + 0.74, y + 0.82);
       const apex = project(x + 0.5, y + 0.3);
       const topY = apex.y - (f.type === 'TV Station' ? 46 : 34);
@@ -157,6 +305,19 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
         ctx.fillStyle = '#d7dee8';
         ctx.beginPath(); ctx.arc(apex.x + 11, topY + 20, 8, -0.4, 2.2); ctx.lineTo(apex.x + 11, topY + 20); ctx.closePath(); ctx.fill();
       }
+      if (f.type === 'Radio Station') { // red/white striped mast
+        const rsM = fitScale() * getZoom();
+        const baseCx = (footL.x + footR.x) / 2;
+        ctx.lineWidth = Math.max(1.5, 3 * rsM); ctx.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          const t0 = i / 6, t1 = (i + 1) / 6;
+          ctx.strokeStyle = i % 2 ? '#e63946' : '#f4f6fa';
+          ctx.beginPath();
+          ctx.moveTo(apex.x + (baseCx - apex.x) * t0, topY + (footL.y - topY) * t0);
+          ctx.lineTo(apex.x + (baseCx - apex.x) * t1, topY + (footL.y - topY) * t1);
+          ctx.stroke();
+        }
+      }
       circle(apex.x, topY - 2, 4, Math.sin(now / 380 + x) > 0 ? '#ff4757' : '#ffb3ba');
       drawIcon(base.front.x, base.front.y - 5, 10, buildingEmoji(f), 13);
     }
@@ -164,9 +325,19 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
     const inset = f.type === 'Condo Development' ? 0.13 : 0.2;
     const baseH = f.type === 'Office Building' ? 52 : f.type === 'Condo Development' ? 34 : 44;
     const h = baseH + f.up.capacity * 4 + f.up.quality * 2;
-    const glass = ['#a8c8e8', '#e6ddcb', '#b7cdc0', '#d9d2c2', '#b9c4d6'][Math.floor(hash01(x * 29 + y * 31) * 5) % 5];
+    const glass = f.type === 'Office Building' ? '#a8c8e8' : f.type === 'Condo Development' ? '#cfe3d8' : '#e6ddcb';
     polyFill(ctx, tileDiamond(x, y, inset).map(p => ({ x: p.x + 14, y: p.y + 9 })), 'rgba(20,40,20,.16)'); // long sun shadow
     const box = isoBox(ctx, x + inset, y + inset, x + 1 - inset, y + 1 - inset, h, { top: '#6b7686', left: glass, right: '#9aa5b5' });
+    const rsR = fitScale() * getZoom();
+    if (f.type === 'Office Building') {
+      isoBox(ctx, x + inset + 0.18, y + inset + 0.18, x + 1 - inset - 0.18, y + 1 - inset - 0.18, h + 9 * rsR, { top: '#8fa3b8', left: '#a8c8e8', right: '#7d9fc0' }); // stepped penthouse tier
+    } else if (f.type === 'Apartment Building') {
+      pitchedRoof(ctx, box.top, 8 * rsR, '#b08968', '#8f6b4a', '#e6ddcb');
+    }
+    if (f.type === 'Condo Development') {
+      const tc2 = box.topCenter;
+      polyFill(ctx, box.top.map(p => ({ x: tc2.x + (p.x - tc2.x) * 0.42, y: tc2.y + (p.y - tc2.y) * 0.42 })), '#7fd4e8'); // rooftop pool
+    }
     const seed = Math.floor(G.game.day / 14);
     faceWindows(ctx, box.leftFace, 4, 3, x * 23 + y * 11 + seed, f.type === 'Office Building' ? '#ffe9a8' : '#ffd98a');
     faceWindows(ctx, box.rightFace, 4, 3, x * 37 + y * 13 + seed, f.type === 'Office Building' ? '#ffe9a8' : '#ffd98a');

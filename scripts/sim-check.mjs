@@ -143,10 +143,15 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 // 9. Price elasticity
 {
   const salesAt = price => {
-    const s = S.createState();
-    const f = build(s, 'Store', 'bread', 6, 4); f.price = price;
-    for (let i = 0; i < 20; i++) S.simulateDay(s);
-    return f.soldTotal;
+    let total = 0;
+    for (let trial = 0; trial < 3; trial++) {
+      const s = S.createState();
+      s.rivals.forEach(r => { const rp = r.products.bread; rp.price = S.P.bread.refPrice; rp.quality = 65; rp.brand = 50; rp.strength = 0.7; }); // normalize rivals: isolate the price effect
+      const f = build(s, 'Store', 'bread', 6, 4); f.price = price;
+      for (let i = 0; i < 20; i++) S.simulateDay(s);
+      total += f.soldTotal;
+    }
+    return total;
   };
   assert(salesAt(2.5) > salesAt(7), 'cheap sells more');
   console.log('9 elasticity OK');
