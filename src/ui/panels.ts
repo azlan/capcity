@@ -138,7 +138,7 @@ export function renderStocks() {
     '<br>Share <strong>' + fmtStock(ps.price) + '</strong> · market cap ' + fmt$(ps.price * ps.sharesOut) +
     '<br>You own <strong>' + myPct.toFixed(1) + '%</strong> of your company' +
     '<div class="stock-btns">' +
-    '<button class="mini-btn" data-stock="player" data-act="buy" data-amt="250000">↩️ Buyback $25k</button>' +
+    '<button class="mini-btn" data-stock="player" data-act="buy" data-amt="250000">↩️ Buyback $250k</button>' +
     '<button class="mini-btn" data-stock="player" data-act="issue" data-amt="1000000">🆕 Issue $1M shares</button>' +
     '<button class="mini-btn dangerous" data-stock="player" data-act="sell" data-amt="250000">Sell $250k of mine</button>' +
     '</div></div>';

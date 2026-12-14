@@ -323,4 +323,15 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   console.log('19 timed research OK (bread Lv1 $153,360/30d, Lv2 $337,392/60d, autos Lv1 $1,098,000)');
 }
 
+// 20. Player share price tracks equity (no $500 cap): market cap converges to company equity
+{
+  const s = S.createState(); s.cash = 20000000;
+  for (let i = 0; i < 60; i++) S.simulateDay(s);
+  const eq = S.companyEquity(s);
+  const mcap = s.playerStock.price * s.playerStock.sharesOut;
+  assert(s.playerStock.price > 150, 'price rose past the old $500 cap region toward book: ' + s.playerStock.price);
+  assert(Math.abs(mcap - eq) / eq < 0.25, 'market cap within 25% of equity: mcap=' + Math.round(mcap) + ' eq=' + Math.round(eq));
+  console.log('20 share price anchoring OK (price $' + s.playerStock.price.toFixed(0) + ', mcap $' + Math.round(mcap).toLocaleString() + ' vs equity $' + Math.round(eq).toLocaleString() + ')');
+}
+
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

@@ -75,17 +75,19 @@ export function updateStocks(s: GameState): void {
   const target = Math.max(0.5, companyEquity(s) / Math.max(1000, ps.sharesOut));
   ps.price += (target - ps.price) * 0.18;
   ps.price *= 1 + (Math.random() - 0.5) * 0.03 + Math.max(-0.02, Math.min(0.02, (s.stats.lastDayProfit || 0) / 400000));
-  ps.price = Math.max(0.5, Math.min(500, ps.price));
+  ps.price = Math.max(0.5, ps.price); // no cap: price anchors to companyEquity/sharesOut, so market cap tracks real equity at any scale
   s.rivals.forEach(r => {
     if (r.takenOver) return;
     r.prevPrice = r.price;
     r.sentiment += (1 - r.sentiment) * 0.03;
-    r.price *= (1 + (Math.random() - 0.485) * 0.045) * (r.sentiment > 1.05 ? 1.002 : 1);
-    r.price = Math.max(0.8, Math.min(400, r.price));
+    const rivalBook = ((r.cash || 0) + (r.facilities || []).length * 800000) / Math.max(1000, r.sharesOut);
+    r.price += (rivalBook - r.price) * 0.03; // anchored drift toward book value (was an unanchored random walk with a $400 cap)
+    r.price *= (1 + (Math.random() - 0.49) * 0.03) * (r.sentiment > 1.05 ? 1.002 : 1);
+    r.price = Math.max(0.8, r.price);
   });
   if (s.day % 30 === 0) { // monthly dividends from rival holdings
     let div = 0;
     s.rivals.forEach(r => { if (!r.takenOver) div += r.sharesOwned * r.price * 0.004; });
-    if (div > 500) { s.cash += div; s.notices.push({ text: '💵 Dividends received: +$' + Math.round(div).toLocaleString() + ' from your rival shareholdings.', kind: 'good' }); }
+    if (div > 50000) { s.cash += div; s.notices.push({ text: '💵 Dividends received: +$' + Math.round(div).toLocaleString() + ' from your rival shareholdings.', kind: 'good' }); }
   }
 }
