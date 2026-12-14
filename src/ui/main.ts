@@ -1,0 +1,133 @@
+import * as S from '../sim/index.js';
+import { G, SAVE_KEY } from './app-state.js';
+import { $, fmt$ } from './format.js';
+import { toast, addNews, processNotices } from './feedback.js';
+import { draw, cancelPlacing } from './map.js';
+import { project } from './iso.js';
+import { renderHeader, renderQuests, renderBuild, renderMarket, renderRivals, renderStocks, renderCityTabs, renderAll, initPanels } from './panels.js';
+import { renderSelected } from './panel-selected.js';
+
+const SPEEDS = [0, 650, 260, 110];
+
+function saveGame(showToast) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(G.game));
+    if (showToast) toast('💾 Game saved. Come back any time — Load is automatic.', 'good');
+  } catch (e) { toast('Could not save: storage unavailable.', 'bad'); }
+}
+
+// ---------- Header controls ----------
+document.querySelectorAll('[data-speed]').forEach((b: any) => {
+  b.addEventListener('click', () => setSpeed(parseInt(b.dataset.speed, 10)));
+});
+function setSpeed(i) {
+  G.speedIdx = i;
+  document.querySelectorAll('[data-speed]').forEach((b: any) => b.classList.toggle('active', parseInt(b.dataset.speed, 10) === i));
+  G.lastTickAt = performance.now();
+}
+$('btnLoan').addEventListener('click', () => {
+  if (G.game.debt >= 750000) { toast('🏦 Credit limit reached ($750k). Grow net worth to borrow more — or repay first.', 'bad'); return; }
+  S.takeLoan(G.game);
+  renderAll();
+});
+$('btnRepay').addEventListener('click', () => {
+  if (S.repayLoan(G.game)) toast('🏦 Loan repaid. Interest saved!', 'good');
+  renderAll();
+});
+$('btnSave').addEventListener('click', () => saveGame(true));
+$('btnReset').addEventListener('click', () => {
+  if (!confirm('Start a brand-new company? Your saved game will be erased.')) return;
+  localStorage.removeItem(SAVE_KEY);
+  G.game = S.createState();
+  G.selectedFacilityId = null; G.selectedTile = null; G.endShown = false;
+  cancelPlacing();
+  $('newsList').innerHTML = '';
+  addNews('🏙️ A new CEO takes over CapCity Tools Ltd. Starting cash $750,000. Good luck!', 'info');
+  $('endModal').classList.add('hidden');
+  setSpeed(1);
+  renderAll();
+  toast('🌱 New company founded. Build a store first — or hit ⚡ Quick-start!', null);
+});
+$('btnEndContinue').addEventListener('click', () => $('endModal').classList.add('hidden'));
+$('btnEndRestart').addEventListener('click', () => $('btnReset').click());
+
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') cancelPlacing();
+  if (ev.key === ' ' && !/INPUT|BUTTON/.test((document.activeElement as any)?.tagName ?? '')) { ev.preventDefault(); setSpeed(G.speedIdx === 0 ? 1 : 0); }
+  if (ev.key === '1') setSpeed(1); if (ev.key === '2') setSpeed(2); if (ev.key === '3') setSpeed(3); if (ev.key === '0') setSpeed(0);
+});
+
+function showEnd(title, text) {
+  $('endTitle').textContent = title;
+  $('endText').textContent = text;
+  $('endModal').classList.remove('hidden');
+}
+
+// ---------- Main loop ----------
+function tick() {
+  S.simulateDay(G.game);
+  const byFac = {};
+  G.game.salePops.forEach(p => {
+    if (!byFac[p.facilityId]) byFac[p.facilityId] = { amount: 0, units: 0 };
+    byFac[p.facilityId].amount += p.amount; byFac[p.facilityId].units += p.units;
+  });
+  G.game.salePops = [];
+  const now = performance.now();
+  Object.keys(byFac).slice(0, 8).forEach(id => {
+    const f = G.game.facilities.find(v => v.id === id);
+    if (!f || (f.cityId || 0) !== G.currentCity) return;
+    const c = project(f.x + 0.5, f.y + 0.5);
+    G.pops.push({ px: c.x, py: c.y - 18, text: '+' + fmt$(byFac[id].amount), born: now });
+  });
+  if (G.pops.length > 40) G.pops = G.pops.slice(-40);
+  processNotices();
+  const dragging = document.activeElement && document.activeElement.id === 'priceSlider';
+  renderHeader(); renderQuests(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs();
+  if (!dragging) renderSelected(); else renderBuild();
+  if (G.game.day % 10 === 0) saveGame(false);
+  if (!G.endShown && G.game.won) {
+    G.endShown = true;
+    showEnd('🏆 You are a Tycoon!', 'Net worth $5M reached on Day ' + G.game.day + ' (' + S.monthName(G.game.day) + '). ' +
+      'Lifetime sales ' + fmt$(G.game.stats.totalSales) + ' · best day profit ' + fmt$(G.game.stats.bestDayProfit) + '. Keep playing in sandbox mode, or start a faster run and beat your day count!');
+  }
+  if (!G.endShown && G.game.gameOver) {
+    G.endShown = true;
+    showEnd('💸 Bankrupt', 'The creditors shut you down on Day ' + G.game.day + '. Final net worth ' + fmt$(S.netWorth(G.game)) + ', lifetime sales ' + fmt$(G.game.stats.totalSales) + '. Tip: integrate early, advertise, and never let cash go far below zero — loans are for expanding winners, not rescuing losers.');
+  }
+}
+function loop(now) {
+  const interval = SPEEDS[G.speedIdx];
+  if (interval > 0 && now - G.lastTickAt >= interval && !G.game.gameOver) {
+    G.lastTickAt = now;
+    tick();
+  }
+  requestAnimationFrame(drawNow);
+}
+function drawNow(t) { draw(t); requestAnimationFrame(loop); } // single rAF chain: loop -> drawNow -> loop
+
+initPanels();
+
+// ---------- Init ----------
+if (G.game.facilities.length === 0 && G.game.day === 1) {
+  addNews('🏙️ Welcome to CapCity! You have $750,000 and an empty enterprise. Build a Store in the busy centre — or tap ⚡ Quick-start for a whole Bread supply chain.', 'info');
+} else {
+  addNews('💾 Welcome back! Game loaded — Day ' + G.game.day + '. Traffic lights are green.', 'info');
+  G.game.notices = [];
+}
+renderAll();
+draw(performance.now()); // paint immediately (also helps headless screenshots)
+requestAnimationFrame(loop);
+setTimeout(() => toast('👋 Tip: hit ⚡ Quick-start to build a whole Bread chain instantly, then experiment!', null), 600);
+if (new URLSearchParams(location.search).has('quick')) { $('btnQuick').click(); setSpeed(3); draw(performance.now()); } // demo link: ?quick=1
+if (new URLSearchParams(location.search).has('showcase')) { // demo link: ?showcase=1 — one of every building type
+  G.game.cash += 400000;
+  const plan: any[] = [['Forestry','timber',1,1],['Mine','iron',2,1],['Oil Well','crude',3,1],['Mine','copper',4,1],['Auto Plant','autos',5,1],['TV Station',null,6,1],['Newspaper',null,7,1],['R&D Lab',null,6,2],['Ad Agency',null,7,2],['Apartment Building',null,5,3],['Office Building',null,6,3],['Condo Development',null,7,3],['Store','electronics',6,4],['Showroom','autos',7,4],['Store','bread',8,4]];
+  let lastId: string | null = null;
+  plan.forEach(p => {
+    const idx = S.ALL_BUILD.findIndex(o => o.type === p[0] && o.product === p[1]);
+    const r = S.buildFacility(G.game, idx, p[2], p[3], 0);
+    if (r.ok) lastId = r.facility!.id;
+  });
+  if (lastId) G.selectedFacilityId = lastId;
+  setSpeed(2); renderAll(); draw(performance.now());
+}

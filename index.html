@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>CAPCITY — Build your business empire</title>
+<link rel="stylesheet" href="src/styles/01-base.css">
+<link rel="stylesheet" href="src/styles/02-layout.css">
+<link rel="stylesheet" href="src/styles/03-sidebar.css">
+<link rel="stylesheet" href="src/styles/04-extras.css">
+<link rel="stylesheet" href="src/styles/05-polish.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><span class="logo">🏙️</span><div><h1>CAPCITY</h1><p>Business empire tycoon</p></div></div>
+  <div class="stat"><label>Cash</label><strong id="stCash">$750,000</strong></div>
+  <div class="stat"><label>Net worth</label><strong id="stNW">$750,000</strong></div>
+  <div class="stat"><label>Profit / day</label><strong id="stProfit">—</strong></div>
+  <div class="stat"><label>Sales / day</label><strong id="stSales">—</strong></div>
+  <div class="stat"><label>Date</label><strong id="stDate">Jan Y1 · Day 1</strong></div>
+  <div class="controls">
+    <div class="speed" role="group" aria-label="Game speed">
+      <button data-speed="0" title="Pause">⏸</button>
+      <button data-speed="1" class="active">▶</button>
+      <button data-speed="2">⏩</button>
+      <button data-speed="3">⏭</button>
+    </div>
+    <button id="btnLoan" class="btn gold">🏦 Loan $250k</button>
+    <button id="btnRepay" class="btn">Repay</button>
+    <button id="btnSave" class="btn">💾 Save</button>
+    <button id="btnReset" class="btn danger">↺ Reset</button>
+  </div>
+</header>
+
+<main>
+  <section id="stage">
+    <div id="cityTabs"></div>
+    <div id="mapWrap">
+      <canvas id="map" width="960" height="720" aria-label="City map"></canvas>
+      <div id="placeHint" class="hidden">Click a plot to build · <span id="placeName"></span> · right-click / Esc to cancel</div>
+      <div id="toasts"></div>
+    </div>
+    <div id="ticker"><span id="tickerText">🏙️ Welcome to CapCity! Build a store in the busy centre, then grow your own supply chain.</span></div>
+    <div id="macroBar">
+      <span>🌍 Economy: <strong id="macroLabel">Steady growth</strong></span>
+      <span id="trendBadges"></span>
+      <span id="debtLabel"></span>
+    </div>
+  </section>
+
+  <aside id="sidebar">
+    <section class="card quest-card">
+      <h2>🎯 Next goal</h2>
+      <div id="nextQuest">Build a Store</div>
+      <div id="questList"></div>
+    </section>
+
+    <section class="card" id="selectedCard">
+      <h2>🔍 <span id="selTitle">Nothing selected</span></h2>
+      <div id="selBody">
+        <p class="muted">Click a building on the map to manage it, or pick a card below and click an empty plot to build.</p>
+        <p>💡 Busy centre plots sell far more. Farms and factories can go anywhere cheaper — stores are where location counts.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>🏗️ Build <button id="btnQuick" class="btn gold small">⚡ Quick-start: Bread chain</button></h2>
+      <div id="buildFilters">
+        <button data-filter="all" class="active">All</button>
+        <button data-filter="primary">🌾 Primary</button>
+        <button data-filter="factory">🏭 Factory</button>
+        <button data-filter="store">🏪 Stores</button>
+        <button data-filter="support">🔬 Support</button>
+        <button data-filter="media">📺 Media</button>
+        <button data-filter="realestate">🏢 Property</button>
+      </div>
+      <div id="buildGrid"></div>
+    </section>
+
+    <section class="card">
+      <h2>📊 Market shares</h2>
+      <div id="marketTable"></div>
+    </section>
+
+    <section class="card">
+      <h2>📈 Stocks &amp; takeovers</h2>
+      <div id="stocksList"></div>
+      <p class="muted">Own 50%+ of a rival to unlock a hostile takeover. Dividends pay monthly on shares you hold.</p>
+    </section>
+
+    <section class="card">
+      <h2>🦖 Rival corporations</h2>
+      <div id="rivalsList"></div>
+    </section>
+
+    <section class="card">
+      <h2>📰 City news</h2>
+      <ul id="newsList"></ul>
+    </section>
+  </aside>
+</main>
+
+<div id="endModal" class="hidden">
+  <div class="modal-box">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="modal-btns">
+      <button id="btnEndContinue" class="btn gold">Keep playing</button>
+      <button id="btnEndRestart" class="btn">New game</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="dist/ui/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+/* Graphics polish pass */
+body { background: linear-gradient(180deg, #cfdef3 0, #eef1f6 300px); background-attachment: fixed; }
+#topbar { border-bottom: 3px solid var(--gold); box-shadow: 0 6px 22px rgba(10,15,30,.45); }
+.brand h1 { text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.card { transition: transform .15s ease, box-shadow .15s ease; }
+.card:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(20,33,61,.13); }
+#mapWrap { border: 3px solid #26395e; box-shadow: 0 16px 44px rgba(20,33,61,.35); }
+.build-card:hover { box-shadow: 0 6px 16px rgba(20,33,61,.14); }
+.citytab.active { background: linear-gradient(180deg, #24365c, var(--navy)); }
+.btn.gold { background: linear-gradient(180deg, var(--gold2), var(--gold)); box-shadow: 0 2px 8px rgba(252,163,17,.45); }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: #b9c6da; border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+/* Fit the whole iso map (incl. ticker below) inside the viewport height */
+#map { width: min(100%, calc((100vh - 240px) * 1.3333)); margin-inline: auto; }

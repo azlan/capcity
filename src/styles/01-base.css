@@ -1,0 +1,33 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --navy: #14213d; --navy2: #1d2f52; --gold: #fca311; --gold2: #ffb703;
+  --bg: #eef1f6; --card: #ffffff; --ink: #1c2333; --muted: #6b7686;
+  --green: #1e9e62; --red: #d64545; --blue: #3a78e8; --radius: 14px;
+}
+body { font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; background: var(--bg); color: var(--ink); }
+.hidden { display: none !important; }
+.muted { color: var(--muted); font-size: 13px; }
+
+/* ---------- Top bar ---------- */
+#topbar {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
+  background: linear-gradient(90deg, var(--navy), var(--navy2));
+  color: #fff; padding: 10px 16px; box-shadow: 0 3px 12px rgba(10,15,30,.35);
+}
+.brand { display: flex; align-items: center; gap: 10px; margin-right: 6px; }
+.brand .logo { font-size: 34px; }
+.brand h1 { font-size: 22px; letter-spacing: 2px; color: var(--gold); line-height: 1; }
+.brand p { font-size: 11px; color: #b9c4da; letter-spacing: .5px; }
+.stat label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #9fb0cc; }
+.stat strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.controls { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.speed { display: flex; background: rgba(255,255,255,.12); border-radius: 9px; padding: 3px; }
+.speed button { border: 0; background: transparent; color: #dbe4f5; font-size: 14px; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+.speed button.active { background: var(--gold); color: #231a02; font-weight: 700; }
+.btn { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.1); color: #fff; border-radius: 9px; padding: 8px 12px; font-size: 13px; cursor: pointer; font-weight: 600; }
+.btn:hover { filter: brightness(1.2); }
+.btn.gold { background: var(--gold); color: #231a02; border-color: var(--gold); }
+.btn.danger { background: transparent; border-color: rgba(255,120,120,.5); color: #ffb3b3; }
+.btn.small { padding: 4px 9px; font-size: 12px; margin-left: 8px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }

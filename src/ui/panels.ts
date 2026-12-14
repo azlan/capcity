@@ -1,0 +1,232 @@
+import * as S from '../sim/index.js';
+import { G } from './app-state.js';
+import { $, fmt$, fmtPrice, fmtStock, fmt, PROD_EMOJI } from './format.js';
+import { toast } from './feedback.js';
+import { facilityAt, isRivalTile, canvas, cancelPlacing } from './map.js';
+import { renderSelected } from './panel-selected.js';
+
+export function renderHeader() {
+  $('stCash').textContent = fmt$(G.game.cash) + (G.game.debt > 0 ? ' (−' + fmt$(G.game.debt) + ' debt)' : '');
+  $('stCash').style.color = G.game.cash < 0 ? '#ff8a8a' : '';
+  $('stNW').textContent = fmt$(S.netWorth(G.game));
+  const p = G.game.stats.lastDayProfit;
+  $('stProfit').textContent = G.game.day <= 1 ? '—' : (p >= 0 ? '+' : '') + fmt$(p);
+  $('stProfit').style.color = p > 0 ? '#7ee2a8' : (p < 0 ? '#ff8a8a' : '');
+  $('stSales').textContent = G.game.day <= 1 ? '—' : fmt$(G.game.stats.lastDaySales);
+  $('stDate').textContent = S.monthName(G.game.day) + ' · Day ' + G.game.day;
+  $('macroLabel').textContent = G.game.macroLabel + ' (×' + G.game.macro.toFixed(2) + ')';
+  const tb = $('trendBadges');
+  tb.innerHTML = fountainBadge();
+  function fountainBadge() {
+    let h = '';
+    Object.keys(G.game.trends).forEach(k => { h += '<span class="trend-badge">📈 ' + S.P[k].name + ' +' + Math.round((G.game.trends[k].factor - 1) * 100) + '% (' + G.game.trends[k].daysLeft + 'd)</span> '; });
+    if (G.game.supplyFactor > 1.08) h += '<span class="trend-badge">🚚 Wholesale ×' + G.game.supplyFactor.toFixed(2) + '</span>';
+    return h;
+  }
+  $('debtLabel').innerHTML = G.game.debt > 0 ? '🏦 Debt <strong>' + fmt$(G.game.debt) + '</strong> · interest ' + fmt$(G.game.debt * 0.09 / 365) + '/day' : '';
+  $('btnRepay').disabled = G.game.debt <= 0 || G.game.cash <= 0;
+  $('btnLoan').disabled = G.game.debt >= 750000;
+}
+
+export function renderQuests() {
+  const qs = S.questList(G.game);
+  const next = qs.find(q => !q.done);
+  $('nextQuest').textContent = next ? next.text : '🏆 All goals complete — sandbox mode. Chase a bigger fortune!';
+  $('questList').innerHTML = qs.map(q =>
+    '<div class="' + (q.done ? 'done' : '') + (q.final ? ' final' : '') + '">' + (q.done ? '✅' : '⬜') + ' ' + q.text + '</div>'
+  ).join('');
+}
+
+export function renderBuild() {
+  const grid = $('buildGrid');
+  let html = '';
+  S.ALL_BUILD.forEach((o, i) => {
+    if (G.buildFilter !== 'all' && o.kind !== G.buildFilter) return;
+    const afford = G.game.cash >= o.cost;
+    html += '<button class="build-card' + (i === G.selectedBuildIdx ? ' selected' : '') + '" data-build="' + i + '">' +
+      '<span class="bc-cost">' + fmt$(o.cost) + '</span>' +
+      '<span class="bc-name">' + (o.emoji || '') + ' ' + o.type + (o.product ? ' · ' + S.P[o.product].name : '') + '</span>' +
+      '<div class="bc-blurb">' + o.blurb + '</div>' +
+      (o.kind === 'media' ? '<div class="bc-cap">📡 Reach ~' + fmt(o.capacity) + ' · earns ~' + fmt$(o.revenueBase!) + '/day</div>' :
+       o.kind === 'realestate' ? '<div class="bc-cap">🔑 ' + o.capacity + ' units · rent ' + fmtPrice(o.rentPerDay!) + '/unit/day</div>' :
+       o.capacity ? '<div class="bc-cap">⚙️ ~' + o.capacity + '/day · upkeep ' + fmt$(o.upkeep) + '/day</div>' : '<div class="bc-cap">✨ Global bonus · upkeep ' + fmt$(o.upkeep) + '/day</div>') +
+      (!afford ? '<div class="bc-cap" style="color:#d64545">Not enough cash yet</div>' : '') +
+      '</button>';
+  });
+  grid.innerHTML = html || '<p class="muted">Nothing here.</p>';
+}
+
+export function renderMarket() {
+  const rows = S.PRODUCTS.filter(p => p.tier === 'finished').map(p => {
+    const st = G.game.productStats[p.id] || { share: 0 };
+    const stores = G.game.facilities.filter(f => f.kind === 'store' && f.productId === p.id);
+    const rivalMin = Math.min.apply(null, G.game.rivals.map(r => r.products[p.id].price));
+    const trend = G.game.trends[p.id] ? ' 📈' : '';
+    return '<div class="mkt-row"><span class="nm">' + (PROD_EMOJI[p.id] || '') + ' ' + p.name + trend + '</span>' +
+      '<span><span class="mkt-share" style="display:block"><div style="width:' + Math.min(100, st.share) + '%"></div></span></span>' +
+      '<span class="mkt-num">' + st.share + '% · ' + stores.length + '🏪</span></div>' +
+      '<div class="muted" style="margin:-2px 0 4px">your stock ' + fmt(G.game.pool[p.id].qty + stores.reduce((a, f) => a + f.stockQty, 0)) + 'u · rival from ' + fmtPrice(rivalMin) + ' · ref ' + fmtPrice(p.refPrice) +
+      (((G.game.tech || {})[p.id] || 0) >= 3 ? ' · 🔬 Lv3 MAX' : ' <button class="mini-btn" data-research="' + p.id + '">🔬 Research Lv' + (((G.game.tech || {})[p.id] || 0) + 1) + ' · ' + fmt$(S.researchCost(G.game, p.id)) + '</button>') + '</div>';
+  }).join('');
+  $('marketTable').innerHTML = rows;
+}
+
+export function renderRivals() {
+  // Show each rival's price/quality on your best-selling product (or Bread).
+  const mine = S.PRODUCTS.filter(p => p.tier === 'finished').slice()
+    .sort((a, b) => ((G.game.productStats[b.id] || {}).sold || 0) - ((G.game.productStats[a.id] || {}).sold || 0));
+  const focus = mine[0];
+  const fp = S.P[focus.id];
+  $('rivalsList').innerHTML = G.game.rivals.map(r => {
+    const rp = r.products[focus.id];
+    const mine2 = G.game.facilities.filter(f => f.kind === 'store' && f.productId === focus.id);
+    const myPrice = mine2.length ? mine2[0].price : fp.refPrice;
+    return '<div class="rival"><span class="rn">' + r.emoji + ' ' + r.name + '</span> <span class="rp">· ' + r.personality + '</span>' +
+      '<br>On ' + fp.name + ': sells at <strong>' + fmtPrice(rp.price) + '</strong> (quality ' + Math.round(rp.quality) + ') — ' +
+      (rp.price < myPrice ? '<span style="color:var(--red);font-weight:700">cheaper than you!</span>' : '<span style="color:var(--green);font-weight:700">you are cheaper ✓</span>') +
+      '<br><span class="rp">Brand strength ' + Math.round(rp.brand) + '/100</span></div>';
+  }).join('') + '<p class="muted">Rivals adapt weekly: price-cutters undercut, innovators raise quality, monopolists muscle brand. Beat them with quality + brand, not just price.</p>';
+}
+
+export function renderCityTabs() {
+  $('cityTabs').innerHTML = S.CITIES.map((c, i) => {
+    const unlocked = i < (G.game.citiesUnlocked || 1);
+    const count = G.game.facilities.filter(f => (f.cityId || 0) === i).length;
+    if (unlocked) return '<button class="citytab' + (i === G.currentCity ? ' active' : '') + '" data-city="' + i + '">' + c.emoji + ' ' + c.name + ' · ' + count + '🏢</button>';
+    return '<button class="citytab locked" data-city="' + i + '" data-locked="1">🔒 ' + c.emoji + ' ' + c.name + ' · ' + fmt$(c.unlockCost) + '</button>';
+  }).join('') + '<span class="muted" style="align-self:center">' + S.CITIES[G.currentCity].blurb + '</span>';
+}
+
+function changeTag(price, prev) {
+  if (!prev) return '';
+  const d = (price - prev) / prev * 100;
+  if (Math.abs(d) < 0.05) return '';
+  return ' <span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲' : '▼') + Math.abs(d).toFixed(1) + '%</span>';
+}
+export function renderStocks() {
+  S.ensurePhase2State(G.game);
+  const ps = G.game.playerStock;
+  const myPct = ps.sharesOut ? ps.ownedShares / ps.sharesOut * 100 : 100;
+  let h = '<div class="rival"><span class="rn">🏢 You · CapCity Corp</span>' + changeTag(ps.price, ps.prevPrice) +
+    '<br>Share <strong>' + fmtStock(ps.price) + '</strong> · market cap ' + fmt$(ps.price * ps.sharesOut) +
+    '<br>You own <strong>' + myPct.toFixed(1) + '%</strong> of your company' +
+    '<div class="stock-btns">' +
+    '<button class="mini-btn" data-stock="player" data-act="buy" data-amt="25000">↩️ Buyback $25k</button>' +
+    '<button class="mini-btn" data-stock="player" data-act="issue" data-amt="100000">🆕 Issue $100k shares</button>' +
+    '<button class="mini-btn dangerous" data-stock="player" data-act="sell" data-amt="25000">Sell $25k of mine</button>' +
+    '</div></div>';
+  G.game.rivals.forEach(r => {
+    if (r.takenOver) {
+      h += '<div class="rival taken"><span class="rn">' + r.emoji + ' ' + r.name + '</span><br>✅ Taken over by you. Gone from the market.</div>';
+      return;
+    }
+    const pct = S.rivalOwnedPct(r);
+    const takeover = pct >= 50;
+    h += '<div class="rival"><span class="rn">' + r.emoji + ' ' + r.name + '</span>' + changeTag(r.price, r.prevPrice) +
+      '<br>Share <strong>' + fmtStock(r.price) + '</strong> · you own <strong>' + pct.toFixed(1) + '%</strong>' +
+      (r.sharesOwned ? ' (' + fmt$(r.sharesOwned * r.price) + ')' : '') +
+      (takeover ? '<br><span class="up">🚨 50%+ — takeover unlocked! Premium: ' + fmt$(S.takeoverCost(G.game, r.id)) + '</span>' : '') +
+      '<div class="stock-btns">' +
+      '<button class="mini-btn" data-stock="' + r.id + '" data-act="buy" data-amt="25000">Buy $25k</button>' +
+      '<button class="mini-btn" data-stock="' + r.id + '" data-act="buy" data-amt="100000">Buy $100k</button>' +
+      '<button class="mini-btn" data-stock="' + r.id + '" data-act="sell" data-amt="' + Math.round(r.sharesOwned * r.price) + '"' + (r.sharesOwned ? '' : ' disabled') + '>Sell all</button>' +
+      '<button class="mini-btn takeover" data-stock="' + r.id + '" data-act="takeover" data-amt="0"' + (takeover ? '' : ' disabled') + '>🚨 Take over</button>' +
+      '</div></div>';
+  });
+  $('stocksList').innerHTML = h;
+}
+
+export function renderAll() {
+  renderHeader(); renderQuests(); renderBuild(); renderSelected(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs();
+}
+
+export function initPanels() {
+// ---------- Build palette events ----------
+$('buildGrid').addEventListener('click', ev => {
+  const card = (ev.target as any).closest('[data-build]');
+  if (!card) return;
+  const idx = parseInt(card.dataset.build, 10);
+  const opt = S.ALL_BUILD[idx];
+  if (G.game.cash < opt.cost) { toast('💸 ' + opt.type + ' costs ' + fmt$(opt.cost) + ' — not enough cash yet.', 'bad'); return; }
+  G.selectedBuildIdx = idx;
+  G.selectedFacilityId = null; G.selectedTile = null;
+  $('placeName').textContent = (opt.emoji || '') + ' ' + opt.type + (opt.product ? ' · ' + S.P[opt.product].name : '') + ' — ' + fmt$(opt.cost);
+  $('placeHint').classList.remove('hidden');
+  canvas.style.cursor = 'crosshair';
+  renderBuild(); renderSelected();
+  toast('🏗️ Placing: ' + opt.type + ' — click an empty plot. Busy centre tiles are gold for stores.', 'info');
+});
+$('buildFilters').addEventListener('click', ev => {
+  const b = (ev.target as any).closest('[data-filter]');
+  if (!b) return;
+  G.buildFilter = b.dataset.filter;
+  document.querySelectorAll('#buildFilters button').forEach(x => x.classList.toggle('active', x === b));
+  renderBuild();
+});
+
+// Phase 2 delegations: city tabs, research, stocks
+$('cityTabs').addEventListener('click', ev => {
+  const b = (ev.target as any).closest('[data-city]');
+  if (!b) return;
+  const id = parseInt(b.dataset.city, 10);
+  if (b.dataset.locked) {
+    const r = S.unlockCity(G.game, id);
+    toast(r.ok ? S.CITIES[id].emoji + ' Welcome to ' + S.CITIES[id].name + '! ' + S.CITIES[id].blurb : '⚠️ ' + r.reason, r.ok ? 'good' : 'bad');
+    if (!r.ok) return;
+  }
+  G.currentCity = id;
+  const f = G.game.facilities.find(v => v.id === G.selectedFacilityId);
+  if (f && (f.cityId || 0) !== G.currentCity) G.selectedFacilityId = null;
+  G.selectedTile = null;
+  renderAll();
+});
+$('marketTable').addEventListener('click', ev => {
+  const b = (ev.target as any).closest('[data-research]');
+  if (!b) return;
+  const r = S.buyResearch(G.game, b.dataset.research);
+  toast(r.ok ? '🔬 Research complete! Quality up, production cheaper for that product.' : '⚠️ ' + r.reason, r.ok ? 'good' : 'bad');
+  if (r.ok) renderAll();
+});
+$('stocksList').addEventListener('click', ev => {
+  const b = (ev.target as any).closest('[data-stock]');
+  if (!b || b.disabled) return;
+  const corp = b.dataset.stock, act = b.dataset.act, amt = parseFloat(b.dataset.amt || '0');
+  let res;
+  if (act === 'takeover') res = S.takeoverRival(G.game, corp);
+  else if (act === 'issue') res = S.issueShares(G.game, amt);
+  else res = S.tradeStock(G.game, corp, amt, act);
+  toast(res.ok ? (res.message || '🚨 Takeover complete!') : '⚠️ ' + (res.reason || 'Trade failed'), res.ok ? 'good' : 'bad');
+  renderAll();
+});
+}
+
+export function findEmptyTile(prefer) {
+  const empties: { x: number; y: number }[] = [];
+  for (let y = 0; y < S.MAP_H; y++) for (let x = 0; x < S.MAP_W; x++) {
+    if (!facilityAt(x, y) && !isRivalTile(x, y)) empties.push({ x, y });
+  }
+  if (!empties.length) return null;
+  if (prefer === 'busy') empties.sort((a, b) => S.trafficAt(b.x, b.y) - S.trafficAt(a.x, a.y));
+  else if (prefer === 'quiet') empties.sort((a, b) => (a.x + (S.MAP_H - 1 - a.y)) - (b.x + (S.MAP_H - 1 - b.y)) || S.trafficAt(a.x, a.y) - S.trafficAt(b.x, b.y)); // cluster SW for supply chains
+  return empties[0];
+}
+$('btnQuick').addEventListener('click', () => {
+  cancelPlacing(); // build in the city currently being viewed
+  const plan = [
+    { type: 'Farm', product: 'wheat', where: 'quiet' },
+    { type: 'Factory', product: 'flour', where: 'quiet' },
+    { type: 'Bakery', product: 'bread', where: 'quiet' },
+    { type: 'Store', product: 'bread', where: 'busy' },
+  ];
+  let last: any = null, failed = 0;
+  plan.forEach(step => {
+    const idx = S.ALL_BUILD.findIndex(o => o.type === step.type && o.product === step.product);
+    const tile = findEmptyTile(step.where);
+    if (!tile) { failed++; return; }
+    const res = S.buildFacility(G.game, idx, tile.x, tile.y, G.currentCity);
+    if (res.ok) last = res.facility; else failed++;
+  });
+  if (last) { G.selectedFacilityId = last.id; toast('⚡ Bread chain built in ' + S.CITIES[G.currentCity].name + ': 🌾 Farm → 🏭 Flour → 🍞 Bakery → 🏪 Store in the centre. Watch it sell!', 'good'); }
+  if (failed) toast('⚠️ Could not build the whole chain (cash/plots). Build the rest manually.', 'bad');
+  renderAll();
+});

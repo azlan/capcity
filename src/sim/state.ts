@@ -1,0 +1,176 @@
+import { PRODUCTS, P, ALL_BUILD, UPGRADES } from './data.js';
+import type { Product } from './data.js';
+
+export interface FacilityUpgrades { capacity: number; quality: number; advertising: number; automation: number }
+export interface Facility {
+  id: string; kind: string; type: string; productId: string | null; x: number; y: number; cityId: number;
+  builtDay: number; ageDays: number; traffic: number; up: FacilityUpgrades; buyMarket: boolean;
+  price: number; stockQty: number; stockCost: number; stockQuality: number; reserve: number;
+  producedTotal: number; soldTotal: number; profitTotal: number;
+  lastProduced: number; lastSold: number; lastProfit: number; lastBoughtMarket: number;
+  lastRent: number; lastMediaRevenue: number; stockoutDays: number;
+  lastQuality?: number; lastShare?: number; depleted?: boolean; _depletedNotified?: boolean;
+}
+export interface PoolSlot { qty: number; avgCost: number; quality: number; lastSource?: string }
+export interface RivalProductStats { price: number; quality: number; brand: number; strength: number }
+export interface Rival { id: string; name: string; personality: string; emoji: string; color: string; products: Record<string, RivalProductStats>; sharesOut: number; sharesOwned: number; takenOver: boolean; price: number; prevPrice: number; sentiment: number }
+export interface PlayerStock { sharesOut: number; ownedShares: number; price: number; prevPrice: number }
+export interface GameState {
+  day: number; cash: number; debt: number; facilities: Facility[];
+  pool: Record<string, PoolSlot>; brand: Record<string, { awareness: number; loyalty: number }>;
+  rivals: Rival[]; tech: Record<string, number>; citiesUnlocked: number;
+  mediaRevenueTotal?: number; rentRevenueTotal?: number; playerStock: PlayerStock;
+  macro: number; macroLabel: string; supplyFactor: number; supplyLabel: string;
+  trends: Record<string, { factor: number; daysLeft: number }>;
+  stats: { totalSales: number; totalProfit: number; lastDayProfit: number; lastDaySales: number; unitsSold: number; bestDayProfit: number };
+  productStats: Record<string, { sold: number; share: number }>;
+  notices: { text: string; kind: string }[]; salePops: { facilityId: string; amount: number; units: number }[];
+  milestonesDone: Record<string, boolean>; gameOver: boolean; won: boolean; _factorySeq?: number;
+}
+let uid = 1;
+function rivalProduct(p: Product): RivalProductStats {
+  return {
+    price: p.refPrice * (0.92 + Math.random() * 0.2),
+    quality: p.baseQuality + (Math.random() * 16 - 8),
+    brand: 35 + Math.random() * 35,
+    strength: 0.55 + Math.random() * 0.5,
+  };
+}
+export function createState(): GameState {
+  const rivals: Rival[] = [
+    { id: 'r1', name: 'Titan Goods Co.', personality: 'Price-cutter', emoji: '🦖', color: '#e4572e', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 17, prevPrice: 17, sentiment: 1 },
+    { id: 'r2', name: 'Nova Products',   personality: 'Innovator',    emoji: '🚀', color: '#4c6ef5', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 23, prevPrice: 23, sentiment: 1 },
+    { id: 'r3', name: 'OldMoney Ltd.',   personality: 'Monopolist',   emoji: '🎩', color: '#9775fa', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 29, prevPrice: 29, sentiment: 1 },
+  ];
+  PRODUCTS.filter(p => p.tier === 'finished').forEach(p => {
+    rivals.forEach(r => { r.products[p.id] = rivalProduct(p); });
+  });
+  rivals.forEach((r, i) => {
+    r.sharesOut = 100000; r.sharesOwned = 0; r.takenOver = false;
+    r.price = 14 + i * 6 + Math.random() * 6; r.prevPrice = r.price; r.sentiment = 1;
+  });
+  const pool = {};
+  PRODUCTS.forEach(p => { pool[p.id] = { qty: 0, avgCost: p.wholesale, quality: p.baseQuality }; });
+  const brand = {};
+  PRODUCTS.forEach(p => { brand[p.id] = { awareness: 12, loyalty: 30 }; });
+  return {
+    day: 1, cash: 750000, debt: 0,
+    facilities: [], pool, brand,
+    rivals,
+    tech: {}, citiesUnlocked: 1, mediaRevenueTotal: 0, rentRevenueTotal: 0,
+    playerStock: { sharesOut: 100000, ownedShares: 100000, price: 7.5, prevPrice: 7.5 },
+    macro: 1.0, macroLabel: 'Steady growth',
+    supplyFactor: 1.0, supplyLabel: '',
+    trends: {},            // productId -> {factor, daysLeft}
+    stats: { totalSales: 0, totalProfit: 0, lastDayProfit: 0, lastDaySales: 0, unitsSold: 0, bestDayProfit: 0 },
+    productStats: {},      // productId -> {sold7d[], share}
+    notices: [],           // {text, kind} consumed by UI
+    salePops: [],          // {facilityId, amount, units} consumed by UI (throttled there)
+    milestonesDone: {},
+    gameOver: false, won: false,
+    _factorySeq: uid,
+  };
+}
+
+// ---------- Helpers ----------
+export function facilityValue(f: Facility): number {
+  const opt = ALL_BUILD.find(o => o.type === f.type && o.product === f.productId!);
+  if (!opt) return 0;
+  let v = opt.cost;
+  ['capacity', 'quality', 'advertising', 'automation'].forEach(k => {
+    v += f.up[k] * UPGRADES[k].baseCost;
+  });
+  v *= 0.85;
+  if (f.kind === 'realestate') v *= 1 + (f.ageDays || 0) * 0.001; // ~36%/year appreciation
+  return v;
+}
+export function netWorth(s: GameState): number {
+  let nw = s.cash - s.debt;
+  (s.rivals || []).forEach(r => { if (!r.takenOver && r.sharesOwned) nw += r.sharesOwned * (r.price || 0); });
+  s.facilities.forEach(f => { nw += facilityValue(f); });
+  PRODUCTS.forEach(p => { nw += s.pool[p.id].qty * p.wholesale * 0.7; });
+  s.facilities.filter(f => f.kind === 'store').forEach(f => {
+    nw += (f.stockQty || 0) * P[f.productId!].wholesale * 0.7;
+  });
+  return nw;
+}
+export function upgradeCost(f: Facility, key: string): number {
+  const u = UPGRADES[key];
+  if (f.up[key] >= u.max) return Infinity;
+  return Math.round(u.baseCost * Math.pow(u.costMult, f.up[key]));
+}
+export function supportBonus(s: GameState, kind: string): number {
+  return s.facilities.filter(f => f.kind === 'support' && f.type === kind).length;
+}
+export function capacityOf(s: GameState, f: Facility): number {
+  const opt = ALL_BUILD.find(o => o.type === f.type && o.product === f.productId!);
+  let c = opt ? opt.capacity : 0;
+  c *= (1 + 0.35 * f.up.capacity) * (1 + 0.08 * f.up.automation);
+  return Math.round(c);
+}
+export function qualityOf(s: GameState, f: Facility, inputQuality: number | null): number {
+  const p = P[f.productId!];
+  let q = (inputQuality != null ? inputQuality : p.baseQuality);
+  q += f.up.quality * 9;
+  q += supportBonus(s, 'R&D Lab') * 5;
+  q += ((s.tech && s.tech[f.productId!]) || 0) * 7; // Phase 2: per-product research
+  return Math.max(5, Math.min(98, q));
+}
+export function seasonFactorFor(productId: string, day: number): number {
+  const month = Math.floor(((day - 1) % 360) / 30); // 0..11
+  if (productId === 'wheat' || productId === 'cotton') {
+    return [0.75, 0.8, 1.0, 1.15, 1.25, 1.2, 1.1, 1.05, 1.0, 0.9, 0.8, 0.78][month];
+  }
+  if (productId === 'toys') return month >= 10 ? 1.55 : (month === 9 ? 1.25 : 0.95); // holiday toys
+  if (productId === 'electronics') return month === 11 ? 1.25 : 1.0;
+  if (productId === 'cake') return month >= 9 && month <= 11 ? 1.35 : 0.95; // holiday cakes
+  if (productId === 'apparel') return (month >= 2 && month <= 3) || (month >= 8 && month <= 9) ? 1.25 : 0.9;
+  if (productId === 'bread' || productId === 'milk') return 1.0;
+  return 1.0;
+}
+export function monthName(day: number): string {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const m = Math.floor(((day - 1) % 360) / 30);
+  const y = Math.floor((day - 1) / 360) + 1;
+  return months[m] + ' Y' + y;
+}
+
+export function addToPool(s: GameState, productId: string, qty: number, unitCost: number, quality: number): void {
+  if (qty <= 0) return;
+  const slot = s.pool[productId];
+  const total = slot.qty + qty;
+  slot.avgCost = (slot.avgCost * slot.qty + unitCost * qty) / total;
+  slot.quality = (slot.quality * slot.qty + quality * qty) / total;
+  slot.qty = Math.min(total, 6000);
+  slot.lastSource = slot.qty >= 6000 ? 'full' : slot.lastSource;
+}
+export function takeFromPool(s: GameState, productId: string, qty: number): number {
+  const slot = s.pool[productId];
+  const taken = Math.min(slot.qty, qty);
+  slot.qty -= taken;
+  return taken;
+}
+
+
+export function nextId() { return 'f' + (uid++); }
+
+export const _unusedEnsureMarker = 0;
+export function ensurePhase2State(s: GameState): GameState {
+  if (!s.tech) s.tech = {};
+  if (!s.citiesUnlocked) s.citiesUnlocked = 1;
+  if (!s.playerStock) s.playerStock = { sharesOut: 100000, ownedShares: 100000, price: Math.max(1, (s.cash || 750000) / 100000), prevPrice: 7.5 };
+  s.playerStock.prevPrice = s.playerStock.prevPrice || s.playerStock.price;
+  (s.rivals || []).forEach((r, i) => {
+    if (!r.sharesOut) r.sharesOut = 100000;
+    if (r.sharesOwned == null) r.sharesOwned = 0;
+    if (!r.price) { r.price = 14 + i * 6; }
+    if (!r.prevPrice) r.prevPrice = r.price;
+    if (r.takenOver == null) r.takenOver = false;
+      if (r.sentiment == null) r.sentiment = 1;
+    // rivals created before electronics/oil existed lack some products:
+    PRODUCTS.filter(p => p.tier === 'finished').forEach(p => { if (!r.products[p.id]) r.products[p.id] = rivalProduct(p); });
+  });
+  (s.facilities || []).forEach(f => { if (f.cityId == null) f.cityId = 0; if (f.ageDays == null) f.ageDays = 0; });
+  return s;
+}
+export function mediaBonus(s: GameState): number { return s.facilities.filter(f => f.kind === 'media').length; }

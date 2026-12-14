@@ -1,0 +1,26 @@
+/* City tabs, stocks, mini buttons (Phase 2) */
+#cityTabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.citytab { border: 2px solid #d5dbe8; background: #fff; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 800; cursor: pointer; color: var(--ink); box-shadow: 0 2px 8px rgba(20,33,61,.08); }
+.citytab.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+.citytab.locked { background: #f4f6fa; color: var(--muted); border-style: dashed; }
+.mini-btn { border: 1.5px solid #d5dbe8; background: #fbfcfe; border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer; color: var(--navy); margin-left: 6px; }
+.mini-btn:hover:not(:disabled) { border-color: var(--gold); background: #fff7e0; }
+.mini-btn:disabled { opacity: .5; cursor: not-allowed; }
+.stock-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.stock-btns .mini-btn { margin-left: 0; }
+.stock-btns .mini-btn.dangerous { border-color: #f0b4b4; color: var(--red); }
+.stock-btns .mini-btn.takeover { background: #ffe9b0; border-color: var(--gold); color: #7a5200; }
+.up { color: var(--green); font-weight: 800; } .down { color: var(--red); font-weight: 800; }
+.rival.taken { opacity: .65; background: #f2fbf5; }
+.upgradeallbtn { width: 100%; padding: 10px; border-radius: 10px; border: 1.5px solid var(--gold); background: linear-gradient(180deg, var(--gold2), var(--gold)); color: #231a02; font-weight: 800; font-size: 14px; cursor: pointer; margin: 2px 0 8px; box-shadow: 0 2px 8px rgba(252,163,17,.35); }
+.upgradeallbtn:hover:not(:disabled) { filter: brightness(1.07); }
+.upgradeallbtn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* End modal */
+#endModal { position: fixed; inset: 0; background: rgba(10,16,32,.65); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+.modal-box { background: #fff; border-radius: 20px; max-width: 460px; padding: 26px 28px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.modal-box h2 { font-size: 26px; margin-bottom: 10px; }
+.modal-box p { font-size: 15px; line-height: 1.5; color: var(--ink); }
+.modal-btns { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+.modal-btns .btn { color: var(--ink); border-color: #d5dbe8; background: #f4f6fa; }
+.modal-btns .btn.gold { background: var(--gold); border-color: var(--gold); color: #231a02; }
