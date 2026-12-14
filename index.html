@@ -26,6 +26,7 @@
       <button data-speed="2">⏩</button>
       <button data-speed="3">⏭</button>
     </div>
+    <button id="btnHelp" class="btn">❓ Help</button>
     <button id="btnLoan" class="btn gold">🏦 Loan $250k</button>
     <button id="btnRepay" class="btn">Repay</button>
     <button id="btnSave" class="btn">💾 Save</button>
@@ -38,6 +39,12 @@
     <div id="cityTabs"></div>
     <div id="mapWrap">
       <canvas id="map" width="960" height="720" aria-label="City map"></canvas>
+      <div id="zoomCtl">
+        <button id="btnZoomOut" title="Zoom out">−</button>
+        <span id="zoomLabel">100%</span>
+        <button id="btnZoomIn" title="Zoom in">+</button>
+        <button id="btnZoomReset" title="Reset view">⌂</button>
+      </div>
       <div id="placeHint" class="hidden">Click a plot to build · <span id="placeName"></span> · right-click / Esc to cancel</div>
       <div id="toasts"></div>
     </div>
@@ -100,6 +107,33 @@
     </section>
   </aside>
 </main>
+
+<div id="helpModal" class="hidden">
+  <div class="modal-box help-box">
+    <h2>📖 How to Play</h2>
+    <h3>🎯 Goal</h3>
+    <p>Grow your company to <strong>$5M net worth</strong> (cash + buildings + inventory − debt). Go bankrupt (cash below −$50k) and it's game over. Full manual: <code>MANUAL.md</code> in the project folder.</p>
+    <h3>🖱️ Controls</h3>
+    <table>
+      <tr><td><strong>Left-click building</strong></td><td>Select / manage it</td></tr>
+      <tr><td><strong>Left-click empty plot</strong></td><td>See district &amp; foot traffic</td></tr>
+      <tr><td><strong>Right-click / Esc</strong></td><td>Cancel placing, or deselect</td></tr>
+      <tr><td><strong>Space</strong></td><td>Pause / resume</td></tr>
+      <tr><td><strong>0 1 2 3</strong></td><td>Game speed (0 = pause)</td></tr>
+    </table>
+    <h3>🏗️ Build &amp; sell</h3>
+    <p>Pick a card in <strong>Build</strong>, then click an empty plot. Stores earn most in busy centre plots; farms/factories/mines can go anywhere — save the centre for shops. To sell a building: select it, scroll to the red <strong>Sell</strong> button at the bottom of its panel.</p>
+    <h3>🔗 Supply chains</h3>
+    <p>Farms/mines → factories → stores. Your factory pulls from your own warehouse first (cheapest), then the wholesale market if enabled. Owning the whole chain (“vertical integration”) is where the big margins are. Quick-start builds a whole Bread chain in the city you're viewing.</p>
+    <h3>🏷️ Making money</h3>
+    <p>Sales depend on <strong>price, quality (R&amp;D), brand (advertising), location traffic</strong> and share vs. 3 rival corporations. Use the 🏪 price slider per store, upgrade buildings (or hit <strong>Upgrade All</strong>), buy per-product <strong>Research</strong> in Market shares, and borrow with <strong>Loans</strong> to expand faster.</p>
+    <h3>🌆 Bigger game</h3>
+    <p>Unlock <strong>Portside</strong> ($150k, cheap imports) and <strong>Hillcrest</strong> ($300k, rich shoppers) from the city tabs. Own media (daily ad income + brand boost), rent out property, trade <strong>stocks</strong> — own 50%+ of a rival to launch a hostile takeover.</p>
+    <h3>💾 Saving</h3>
+    <p>Autosaves every 10 days in your browser; 💾 Save anytime, ↺ Reset for a new company.</p>
+    <div class="modal-btns"><button id="btnHelpClose" class="btn gold">Close</button></div>
+  </div>
+</div>
 
 <div id="endModal" class="hidden">
   <div class="modal-box">

@@ -34,7 +34,7 @@ export function renderSelected() {
   const prod: any = f.productId! ? P[f.productId!] : null;
   $('selTitle').textContent = f.type + (prod ? ' · ' + prod.name : '') + ' (' + S.cityOf(f).name + ' · ' + S.districtAt(f.x, f.y, f.cityId || 0) + ')';
   let h = '';
-  if (f.depleted) h += '<div class="chain-box">⛏️ <strong>Depleted!</strong> This mine has no iron left. Sell it (button below) or keep buying iron on the market.</div>';
+  if (f.depleted) h += '<div class="chain-box">' + ((f.productId! === 'iron' || f.productId! === 'copper' || f.productId! === 'crude') ? '⛏️' : '⚠️') + ' <strong>Depleted!</strong> This ' + f.type + ' has no ' + (prod ? prod.name : 'resources') + ' left. Sell it (button below) or keep buying ' + (prod ? prod.name : 'resources') + ' on the market.</div>';
   if (f.kind === 'store' && f.stockoutDays >= 2) h += '<div class="chain-box">⚠️ <strong>Stock-outs!</strong> Shelves empty ' + f.stockoutDays + ' days running. Build more production upstream or let it buy wholesale.</div>';
   if (f.kind === 'factory' && f.lastProduced === 0 && G.game.day > 3) h += '<div class="chain-box">⚠️ Made <strong>0 today</strong> — it is starved of inputs. Build the farm/mine upstream (or enable market buying).</div>';
 
@@ -47,7 +47,7 @@ export function renderSelected() {
   if (f.kind === 'primary') {
     const users = S.PRODUCTS.filter(p => p.recipe && p.recipe.inputs[f.productId!]).map(p => p.name).join(', ') || '—';
     h += '🌾 Produces <strong>' + prod.name + '</strong> (~' + S.capacityOf(G.game, f) + '/day).<br>Used by: ' + users + '.<br>📦 In warehouse: <strong>' + fmt(G.game.pool[f.productId!].qty) + '</strong> units.' +
-      (f.reserve !== Infinity ? '<br>⛏️ Reserve left: <strong>' + fmt(Math.max(0, f.reserve)) + '</strong> units.' : '') +
+      (typeof f.reserve === 'number' && isFinite(f.reserve) ? '<br>⛏️ Reserve left: <strong>' + fmt(Math.max(0, f.reserve)) + '</strong> units.' : '') +
       '<br>🌤️ Season now: ×' + S.seasonFactorFor(f.productId!, G.game.day).toFixed(2);
   } else if (f.kind === 'factory') {
     const ins = Object.keys(prod.recipe.inputs).map(inp =>

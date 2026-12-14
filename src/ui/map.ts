@@ -5,7 +5,7 @@ import { G } from './app-state.js';
 import { $, fmt$, KIND_COLOR } from './format.js';
 import { toast } from './feedback.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect } from './primitives.js';
-import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad } from './iso.js';
+import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan } from './iso.js';
 import { drawBuilding } from './map-buildings.js';
 import { renderAll, renderBuild } from './panels.js';
 import { renderSelected } from './panel-selected.js';
@@ -179,7 +179,8 @@ export function draw(now: number): void {
     const isl = [project(-1.6, -1.6), project(13.6, -1.6), project(13.6, 10.6), project(-1.6, 10.6)];
     const skirt = isl.map(p => ({ x: p.x, y: p.y + 16 }));
     ctx.fillStyle = 'rgba(20,40,25,.35)';
-    ctx.beginPath(); ctx.ellipse(480, 648, 470, 48, 0, 0, 7); ctx.fill();
+    const shB = project(13.6, 10.6);
+    ctx.beginPath(); ctx.ellipse(shB.x, shB.y + 14, 470 * getZoom(), 48 * getZoom(), 0, 0, 7); ctx.fill();
     polyPath(ctx, [isl[3], isl[2], skirt[2], skirt[3]]); ctx.fillStyle = '#55744a'; ctx.fill();
     polyPath(ctx, [isl[1], isl[2], skirt[2], skirt[1]]); ctx.fillStyle = '#44603c'; ctx.fill();
     polyFill(ctx, isl, '#6f9a5c');
@@ -341,8 +342,13 @@ function canvasTile(ev: any): { x: number; y: number } | null {
 }
 canvas.addEventListener('mousemove', (ev: any) => { G.hoverTile = canvasTile(ev); });
 canvas.addEventListener('mouseleave', () => { G.hoverTile = null; });
-canvas.addEventListener('contextmenu', (ev: any) => { ev.preventDefault(); cancelPlacing(); });
+canvas.addEventListener('contextmenu', (ev: any) => {
+  ev.preventDefault();
+  if (G.selectedBuildIdx !== null) cancelPlacing();
+  else { G.selectedFacilityId = null; G.selectedTile = null; renderSelected(); }
+});
 canvas.addEventListener('click', (ev: any) => {
+  if (suppressClick) { suppressClick = false; return; }
   const t = canvasTile(ev);
   if (!t) return;
   if (G.selectedBuildIdx !== null) { tryBuildAt(t.x, t.y); return; }
@@ -350,6 +356,45 @@ canvas.addEventListener('click', (ev: any) => {
   if (f) { G.selectedFacilityId = f.id; G.selectedTile = null; }
   else { G.selectedFacilityId = null; G.selectedTile = t; }
   renderSelected();
+});
+
+// ---------- Zoom (buttons + wheel-to-cursor) and drag-to-pan ----------
+function syncZoomLabel(): void {
+  const el = $('zoomLabel');
+  if (el) el.textContent = Math.round(getZoom() * 100) + '%';
+}
+$('btnZoomIn').addEventListener('click', () => { setZoom(getZoom() * 1.25, 480, 360); syncZoomLabel(); });
+$('btnZoomOut').addEventListener('click', () => { setZoom(getZoom() / 1.25, 480, 360); syncZoomLabel(); });
+$('btnZoomReset').addEventListener('click', () => { resetCamera(); syncZoomLabel(); });
+canvas.addEventListener('wheel', (ev: any) => {
+  ev.preventDefault();
+  if (ev.deltaY === 0) return;
+  const rect = canvas.getBoundingClientRect();
+  const px = (ev.clientX - rect.left) / rect.width * canvas.width;
+  const py = (ev.clientY - rect.top) / rect.height * canvas.height;
+  setZoom(getZoom() * (ev.deltaY < 0 ? 1.12 : 1 / 1.12), px, py); // anchor: grid point under the pointer stays put
+  syncZoomLabel();
+}, { passive: false });
+let dragStart: { x: number; y: number; panX: number; panY: number; moved: boolean } | null = null;
+let suppressClick = false;
+canvas.addEventListener('pointerdown', (ev: any) => {
+  if (ev.pointerType !== 'mouse') return;
+  const pan = getPan();
+  dragStart = { x: ev.clientX, y: ev.clientY, panX: pan.x, panY: pan.y, moved: false };
+});
+canvas.addEventListener('pointermove', (ev: any) => {
+  if (!dragStart) return;
+  const rect = canvas.getBoundingClientRect();
+  if (Math.hypot(ev.clientX - dragStart.x, ev.clientY - dragStart.y) > 5) dragStart.moved = true;
+  if (dragStart.moved) {
+    setPan(dragStart.panX + (ev.clientX - dragStart.x) / rect.width * canvas.width,
+           dragStart.panY + (ev.clientY - dragStart.y) / rect.height * canvas.height);
+    canvas.style.cursor = 'grabbing';
+  }
+});
+canvas.addEventListener('pointerup', () => {
+  if (dragStart?.moved) { suppressClick = true; canvas.style.cursor = G.selectedBuildIdx !== null ? 'crosshair' : ''; }
+  dragStart = null;
 });
 
 function tryBuildAt(x: number, y: number): void {

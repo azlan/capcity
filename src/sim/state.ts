@@ -1,11 +1,11 @@
-import { PRODUCTS, P, ALL_BUILD, UPGRADES } from './data.js';
+import { PRODUCTS, P, ALL_BUILD, UPGRADES, RESERVABLE } from './data.js';
 import type { Product } from './data.js';
 
 export interface FacilityUpgrades { capacity: number; quality: number; advertising: number; automation: number }
 export interface Facility {
   id: string; kind: string; type: string; productId: string | null; x: number; y: number; cityId: number;
   builtDay: number; ageDays: number; traffic: number; up: FacilityUpgrades; buyMarket: boolean;
-  price: number; stockQty: number; stockCost: number; stockQuality: number; reserve: number;
+  price: number; stockQty: number; stockCost: number; stockQuality: number; reserve: number | null;
   producedTotal: number; soldTotal: number; profitTotal: number;
   lastProduced: number; lastSold: number; lastProfit: number; lastBoughtMarket: number;
   lastRent: number; lastMediaRevenue: number; stockoutDays: number;
@@ -170,7 +170,17 @@ export function ensurePhase2State(s: GameState): GameState {
     // rivals created before electronics/oil existed lack some products:
     PRODUCTS.filter(p => p.tier === 'finished').forEach(p => { if (!r.products[p.id]) r.products[p.id] = rivalProduct(p); });
   });
-  (s.facilities || []).forEach(f => { if (f.cityId == null) f.cityId = 0; if (f.ageDays == null) f.ageDays = 0; });
+  (s.facilities || []).forEach(f => {
+    if (f.cityId == null) f.cityId = 0;
+    if (f.ageDays == null) f.ageDays = 0;
+    // Reserve: null = infinite (JSON-safe; Infinity used to serialize to null and falsely deplete farms).
+    if (f.productId && RESERVABLE[f.productId] !== undefined) {
+      if (typeof f.reserve !== 'number' || !isFinite(f.reserve)) f.reserve = RESERVABLE[f.productId];
+    } else {
+      f.reserve = null;
+      if (f.depleted) { f.depleted = false; f._depletedNotified = false; }
+    }
+  });
   return s;
 }
 export function mediaBonus(s: GameState): number { return s.facilities.filter(f => f.kind === 'media').length; }

@@ -3,13 +3,33 @@
 export const ISO = { tw: 90, th: 45, ox: 413, oy: 100 };
 export interface Pt { x: number; y: number }
 
+// Camera: zoom (1 = fit) + pan offset in screen px. Map centre (grid 6, 4.5) anchors canvas centre (480, 360) at pan 0.
+let zoom = 1;
+let panX = 0, panY = 0;
+export function getZoom(): number { return zoom; }
+export function getPan(): Pt { return { x: panX, y: panY }; }
+export function setPan(x: number, y: number): void { panX = x; panY = y; }
+export function resetCamera(): void { zoom = 1; panX = 0; panY = 0; }
 export function project(gx: number, gy: number): Pt {
-  return { x: ISO.ox + (gx - gy) * (ISO.tw / 2), y: ISO.oy + (gx + gy) * (ISO.th / 2) };
+  return {
+    x: 480 + ((gx - gy) - 1.5) * (ISO.tw * zoom / 2) + panX,
+    y: 360 + ((gx + gy) - 10.5) * (ISO.th * zoom / 2) + panY,
+  };
 }
 export function unproject(px: number, py: number): Pt {
-  const a = (px - ISO.ox) / (ISO.tw / 2);
-  const b = (py - ISO.oy) / (ISO.th / 2);
+  const a = (px - panX - 480) / (ISO.tw * zoom / 2) + 1.5;
+  const b = (py - panY - 360) / (ISO.th * zoom / 2) + 10.5;
   return { x: (a + b) / 2, y: (b - a) / 2 };
+}
+/** Set zoom (clamped 0.55-3x). If an anchor screen point is given, the grid point under it stays fixed. */
+export function setZoom(z: number, anchorPx?: number, anchorPy?: number): void {
+  const nz = Math.max(0.55, Math.min(3, z));
+  if (anchorPx !== undefined && anchorPy !== undefined) {
+    const g = unproject(anchorPx, anchorPy);
+    panX += ((g.x - g.y) - 1.5) * (ISO.tw / 2) * (zoom - nz);
+    panY += ((g.x + g.y) - 10.5) * (ISO.th / 2) * (zoom - nz);
+  }
+  zoom = nz;
 }
 export function lerpPt(p: Pt, q: Pt, t: number): Pt {
   return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };

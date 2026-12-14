@@ -19,7 +19,7 @@ export function buildFacility(s: GameState, optIndex: number, x: number, y: numb
     buyMarket: true,          // factories/stores may buy from wholesale market
     price: opt.product ? P[opt.product].refPrice : 0,
     stockQty: 0, stockCost: opt.product ? P[opt.product].wholesale : 0, stockQuality: 60,
-    reserve: opt.product ? (RESERVABLE[opt.product] ?? Infinity) : Infinity,
+    reserve: opt.product ? (RESERVABLE[opt.product] ?? null) : null,
     producedTotal: 0, soldTotal: 0, profitTotal: 0,
     lastProduced: 0, lastSold: 0, lastProfit: 0, lastBoughtMarket: 0, lastRent: 0, lastMediaRevenue: 0,
     stockoutDays: 0,

@@ -32,7 +32,7 @@ export function simulateDay(s: GameState): void {
   s.facilities.filter(f => f.kind === 'primary').forEach(f => {
     const cap = capacityOf(s, f);
     let qty = cap * seasonFactorFor(f.productId!, s.day) * (1 + 0.06 * f.up.automation);
-    if (f.reserve !== Infinity) {
+    if (typeof f.reserve === 'number' && isFinite(f.reserve)) {
       qty = Math.min(qty, f.reserve);
       f.reserve -= qty;
       if (f.reserve <= 0) {

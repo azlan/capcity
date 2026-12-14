@@ -9,12 +9,19 @@ import { renderSelected } from './panel-selected.js';
 
 const SPEEDS = [0, 650, 260, 110];
 
+let lastSaveAtMs = 0;
 function saveGame(showToast) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(G.game));
+    lastSaveAtMs = Date.now();
     if (showToast) toast('💾 Game saved. Come back any time — Load is automatic.', 'good');
   } catch (e) { toast('Could not save: storage unavailable.', 'bad'); }
 }
+
+// Save on unload (F5 / tab close) so a casual refresh never loses progress since the last autosave (pagehide also covers bfcache/mobile).
+const saveOnUnload = () => { if (Date.now() - lastSaveAtMs > 1000) saveGame(false); };
+window.addEventListener('beforeunload', saveOnUnload);
+window.addEventListener('pagehide', saveOnUnload);
 
 // ---------- Header controls ----------
 document.querySelectorAll('[data-speed]').forEach((b: any) => {
@@ -48,11 +55,19 @@ $('btnReset').addEventListener('click', () => {
   renderAll();
   toast('🌱 New company founded. Build a store first — or hit ⚡ Quick-start!', null);
 });
+$('btnHelp').addEventListener('click', () => $('helpModal').classList.remove('hidden'));
+$('btnHelpClose').addEventListener('click', () => $('helpModal').classList.add('hidden'));
+$('helpModal').addEventListener('click', (ev: any) => { if (ev.target === $('helpModal')) $('helpModal').classList.add('hidden'); });
 $('btnEndContinue').addEventListener('click', () => $('endModal').classList.add('hidden'));
 $('btnEndRestart').addEventListener('click', () => $('btnReset').click());
 
 document.addEventListener('keydown', ev => {
-  if (ev.key === 'Escape') cancelPlacing();
+  if (ev.key === 'Escape') {
+    const hm = $('helpModal');
+    if (hm && !hm.classList.contains('hidden')) hm.classList.add('hidden');
+    else if (G.selectedBuildIdx !== null) cancelPlacing();
+    else { G.selectedFacilityId = null; G.selectedTile = null; renderSelected(); }
+  }
   if (ev.key === ' ' && !/INPUT|BUTTON/.test((document.activeElement as any)?.tagName ?? '')) { ev.preventDefault(); setSpeed(G.speedIdx === 0 ? 1 : 0); }
   if (ev.key === '1') setSpeed(1); if (ev.key === '2') setSpeed(2); if (ev.key === '3') setSpeed(3); if (ev.key === '0') setSpeed(0);
 });
@@ -84,7 +99,7 @@ function tick() {
   const dragging = document.activeElement && document.activeElement.id === 'priceSlider';
   renderHeader(); renderQuests(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs();
   if (!dragging) renderSelected(); else renderBuild();
-  if (G.game.day % 10 === 0) saveGame(false);
+  if (G.game.day % 10 === 0 && Date.now() - lastSaveAtMs >= 60000) saveGame(false); // autosave at most 1x/min real time (crash cover); F5/manual saves are immediate
   if (!G.endShown && G.game.won) {
     G.endShown = true;
     showEnd('🏆 You are a Tycoon!', 'Net worth $5M reached on Day ' + G.game.day + ' (' + S.monthName(G.game.day) + '). ' +

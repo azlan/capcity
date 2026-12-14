@@ -1,0 +1,109 @@
+# CAPCITY — Manual
+
+A business-empire tycoon. Build supply chains, outsell rival corporations, and grow your company to **$5M net worth**. Go bankrupt (cash below −$50k) and it's game over.
+
+> In-game shortcut version: click **❓ Help** in the top bar.
+
+---
+
+## Running the game
+
+```bash
+npm run build                              # compile TypeScript -> dist/
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open http://localhost:8000 (it must be served over http — ES modules don't load from `file://` in Chrome). Demo links: `?quick=1` auto-builds a Bread chain, `?showcase=1` builds one of every building type.
+
+---
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Left-click a building | Select it and open its management panel |
+| Left-click an empty plot | See that plot's district and foot traffic |
+| Pick a card in **Build**, then left-click a plot | Build there (ghost preview shows on hover) |
+| **Right-click** or **Esc** while placing | Cancel placing |
+| **Right-click** or **Esc** when nothing is being placed | Deselect the current building/plot |
+| **Space** | Pause / resume |
+| **0 / 1 / 2 / 3** | Game speed (0 = pause, 3 = fastest) |
+| Price slider (in a store's panel) | Set that store's selling price |
+
+## Goal & quests
+
+- **Win:** reach **$5,000,000 net worth** (cash + buildings + inventory − debt).
+- **Lose:** cash drops below −$50,000 (bankruptcy).
+- The **🎯 Next goal** card (top of the sidebar) tracks quest milestones — each pays a cash reward. After winning you can keep playing in sandbox mode.
+
+## Buildings & supply chains
+
+Everything is a chain: **primary producers → factories → stores**.
+
+| Chain | Path |
+|---|---|
+| Food | Wheat → Flour → Bread, Cake · Milk → Cheese |
+| Timber | Timber → Lumber → Furniture |
+| Apparel | Cotton → Fabric → Apparel |
+| Metal | Iron Ore → Steel → Tools (and Autos) |
+| Electronics | Copper → Circuit Boards + Plastic → Electronics |
+| Oil | Crude Oil → Plastic → Toys, Electronics, Autos |
+| Autos | Steel + Plastic + Circuit Boards → Autos (flagship) |
+
+- **Warehouses are automatic** — your company has one shared inventory pool. Factories pull inputs from it first, then buy on the wholesale market if *Buy from market* is enabled (untick it for strict self-sufficiency).
+- **Vertical integration wins:** a store supplied by your own factory/farm keeps far more margin than one buying wholesale. Watch the "Bought on market" line in a factory panel — that's money leaking out.
+- **Location matters for stores only.** Centre/high-street plots have foot-traffic multipliers up to ×1.6; suburbs are weak for shops. Farms, factories and mines produce the same anywhere — put them on cheap quiet plots and save the centre for stores.
+- **Primary resources are finite per site:** each Mine / Oil Well holds a fixed reserve (iron 30k, copper 22k, crude 26k). When it depletes, sell it and build a new one elsewhere — every new mine starts with a fresh reserve. Wheat/cotton farms are seasonal; mines/oil are steady.
+
+## Pricing, quality & brand
+
+Daily sales per store depend on:
+
+- **Price** vs. the reference price shown in the panel (cheaper = more share, pricier = more margin). Necessities (bread) shrug off high prices; luxuries (electronics, autos) don't.
+- **Quality** — from factory Quality upgrades, input quality, and per-product **Research** (Market shares panel, Lv1–3: +quality, cheaper production).
+- **Brand** — Advertising upgrades build awareness (it decays without ads); owning **media** (Newspaper/Radio/TV) boosts all your brands and makes ads stronger, plus earns daily ad revenue.
+- **Foot traffic** of the store's plot, and your **share vs. the 3 rival corporations** (Titan Goods price-cutter, Nova Products innovator, OldMoney brand monopolist), who react to your prices weekly.
+
+## Upgrades (per building)
+
+Four tracks, bought in the building's panel: **Capacity** (+35%/level throughput), **Quality (R&D)** (+9 quality/level), **Advertising** (brand building, daily cost), **Automation/COO** (+efficiency, auto price nudges). **⬆️ Upgrade All** buys round-robin across all tracks as far as your cash allows.
+
+## Selling buildings
+
+Select the building → scroll to the bottom of its panel → red **Sell** button (80% of value) → confirm. The plot is freed immediately.
+
+## Money: loans & stocks
+
+- **🏦 Loan $250k** (top bar): adds $250k debt at 9%/year, interest charged daily. **Repay** pays it down. Loans are for expanding winners, not rescuing losers.
+- **📈 Stocks & takeovers** (sidebar): trade shares in yourself (buybacks raise your ownership %, issuing shares raises cash but dilutes you) and in the 3 rivals (monthly dividends on holdings). Own **50%+ of a rival** to unlock **🚨 Take over** — buy out the rest at a premium, liquidate their assets, and permanently eliminate a competitor.
+- **🏢 Property:** Apartment/Office/Condo buildings collect daily rent scaled by traffic and city wealth, and appreciate over time.
+- Monthly economics: wages/upkeep tick daily; watch **Profit/day** in the top bar and the milestone/net-worth quests.
+
+## Cities
+
+Unlock more cities from the tabs above the map:
+
+| City | Unlock | Traits |
+|---|---|---|
+| Capital City | — | Balanced; full-strength rivals |
+| Portside ⚓ | $150k | Imports 15% cheaper, rivals weaker, 6% shipping on supplies |
+| Hillcrest 🌄 | $300k | +25% shopper demand (loves Autos/Electronics), imports pricier, 12% shipping |
+
+Factories/stores in non-HQ cities pay shipping on inter-city supplies; brands and demand are per-city. **Quick-start builds in whichever city you're viewing.**
+
+## Events
+
+The news ticker drives strategy: demand trends (+45% for a product), booms/recessions, wholesale supply shocks (own production becomes gold), rival price wars, seasonal peaks (toys/cake before holidays, apparel in spring/autumn).
+
+## Saving
+
+Autosaves every 10 game days to your browser's local storage, plus 💾 Save on demand and ↺ Reset for a fresh company. Saves are per-browser-origin — serving on a different port/host starts a new save slot.
+
+## Beginner tips
+
+1. Hit **⚡ Quick-start** for an instant Bread chain, then experiment with prices.
+2. Keep one store's price near the reference price while you learn; raise it once quality/brand grow.
+3. Integrate early: farm → factory → store beats reselling wholesale within a few in-game months.
+4. Reinvest in Advertising + Quality before raw Capacity — share follows quality/brand.
+5. Mines/farms on quiet plots; stores downtown. Sell depleted mines promptly.
+6. Use Upgrade All on your cornerstone buildings once cash flow is rolling.
