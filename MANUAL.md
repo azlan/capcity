@@ -1,6 +1,6 @@
 # CAPCITY — Manual
 
-A business-empire tycoon. Build supply chains, outsell rival corporations, and grow your company to **$5M net worth**. Go bankrupt (cash below −$50k) and it's game over.
+A business-empire tycoon. Build supply chains, outsell rival corporations, and grow your company to **$50M net worth**. Go bankrupt (cash below −$50k) and it's game over.
 
 > In-game shortcut version: click **❓ Help** in the top bar.
 
@@ -53,7 +53,7 @@ Everything is a chain: **primary producers → factories → stores**.
 - **Warehouses are automatic** — your company has one shared inventory pool. Factories pull inputs from it first, then buy on the wholesale market if *Buy from market* is enabled (untick it for strict self-sufficiency).
 - **Vertical integration wins:** a store supplied by your own factory/farm keeps far more margin than one buying wholesale. Watch the "Bought on market" line in a factory panel — that's money leaking out.
 - **Location matters for stores only.** Centre/high-street plots have foot-traffic multipliers up to ×1.6; suburbs are weak for shops. Farms, factories and mines produce the same anywhere — put them on cheap quiet plots and save the centre for stores.
-- **Land isn't free.** Most plots start occupied by local houses/shops/offices, and land is priced by foot traffic: a suburban plot costs a few thousand, a prime centre plot ~$100k. Building charges building + land; clearing an occupied plot costs 1.6× the land price as a buyout. You start owning one free suburban plot (gold outline when empty) — selling a building leaves the land yours, so rebuilding there is free. Hover a plot while placing to see its land price and the total cost before you commit.
+- **Land isn't free.** Most plots start occupied by local houses/shops/offices, and land is priced by foot traffic: a suburban plot costs a few thousand, a prime centre plot ~$2M. Building charges building + land; clearing an occupied plot costs up to ~9× the land price at prime plots as a buyout. You start owning one free suburban plot (gold outline when empty) — selling a building leaves the land yours, so rebuilding there is free. Hover a plot while placing to see its land price and the total cost before you commit.
 - **Rivals race you for land.** Rival companies own buildings on the map (their colour + roof logo) and buy more plots every few weeks — centre stores go fast, so grab prime plots early when you can afford them as a foothold, then upgrade in place.
 - **Primary resources are finite per site:** each Mine / Oil Well holds a fixed reserve (iron 30k, copper 22k, crude 26k). When it depletes, sell it and build a new one elsewhere — every new mine starts with a fresh reserve. Wheat/cotton farms are seasonal; mines/oil are steady.
 
@@ -76,7 +76,7 @@ Select the building → scroll to the bottom of its panel → red **Sell** butto
 
 ## Money: loans & stocks
 
-- **🏦 Loan $250k** (top bar): adds $250k debt at 9%/year, interest charged daily. **Repay** pays it down. Loans are for expanding winners, not rescuing losers.
+- **🏦 Loan $2.5M** (top bar): adds $2.5M debt at 9%/year, interest charged daily. **Repay** pays it down. Loans are for expanding winners, not rescuing losers.
 - **📈 Stocks & takeovers** (sidebar): trade shares in yourself (buybacks raise your ownership %, issuing shares raises cash but dilutes you) and in the 3 rivals (monthly dividends on holdings). Own **50%+ of a rival** to unlock **🚨 Take over** — buy out the rest at a premium, liquidate their assets, and permanently eliminate a competitor.
 - **🏢 Property:** Apartment/Office/Condo buildings collect daily rent scaled by traffic and city wealth, and appreciate over time.
 - Monthly economics: wages/upkeep tick daily; watch **Profit/day** in the top bar and the milestone/net-worth quests.

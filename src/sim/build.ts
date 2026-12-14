@@ -1,5 +1,5 @@
 import { ALL_BUILD, UPGRADES, RESERVABLE, CITIES, P, LOAN_AMOUNT } from './data.js';
-import { trafficAt, landPrice, LAND_BUYOUT_MULT } from './geo.js';
+import { trafficAt, landPrice, landBuyoutPrice } from './geo.js';
 import type { GameState, Facility } from './state.js';
 import { facilityValue, upgradeCost, addToPool, nextId, ensurePhase2State, seedRivalCity } from './state.js';
 
@@ -11,7 +11,7 @@ export function buildFacility(s: GameState, optIndex: number, x: number, y: numb
   if (!opt) return { ok: false, reason: 'Unknown building' };
   const ownedIdx = (s.ownedLand || []).findIndex(o => (o.cityId || 0) === cityId && o.x === x && o.y === y);
   const neutralIdx = (s.neutrals || []).findIndex(n => (n.cityId || 0) === cityId && n.x === x && n.y === y);
-  const landCost = ownedIdx >= 0 ? 0 : landPrice(x, y, cityId) * (neutralIdx >= 0 ? LAND_BUYOUT_MULT : 1);
+  const landCost = ownedIdx >= 0 ? 0 : neutralIdx >= 0 ? landBuyoutPrice(x, y, cityId) : landPrice(x, y, cityId);
   const totalCost = opt.cost + landCost;
   if (s.cash < totalCost) return { ok: false, reason: 'Not enough cash ($' + Math.round(totalCost).toLocaleString() + ' needed incl. $' + Math.round(landCost).toLocaleString() + ' land)' };
   if (s.facilities.some(f => f.x === x && f.y === y && (f.cityId || 0) === cityId) ||
@@ -79,7 +79,7 @@ export function sellFacility(s: GameState, facilityId: string): ActionResult {
 }
 export function takeLoan(s: GameState): ActionResult {
   s.cash += LOAN_AMOUNT; s.debt += LOAN_AMOUNT;
-  s.notices.push({ text: '🏦 Loan approved: +$250,000 at 9%. Interest ticks daily — expand wisely!', kind: 'good' });
+  s.notices.push({ text: '🏦 Loan approved: +$2,500,000 at 9%. Interest ticks daily — expand wisely!', kind: 'good' });
   return { ok: true };
 }
 export function repayLoan(s: GameState, amount?: number): ActionResult {

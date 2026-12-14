@@ -26,7 +26,7 @@ export function renderHeader() {
   }
   $('debtLabel').innerHTML = G.game.debt > 0 ? '🏦 Debt <strong>' + fmt$(G.game.debt) + '</strong> · interest ' + fmt$(G.game.debt * 0.09 / 365) + '/day' : '';
   $('btnRepay').disabled = G.game.debt <= 0 || G.game.cash <= 0;
-  $('btnLoan').disabled = G.game.debt >= 750000;
+  $('btnLoan').disabled = G.game.debt >= 7500000;
 }
 
 export function renderQuests() {
@@ -113,9 +113,9 @@ export function renderStocks() {
     '<br>Share <strong>' + fmtStock(ps.price) + '</strong> · market cap ' + fmt$(ps.price * ps.sharesOut) +
     '<br>You own <strong>' + myPct.toFixed(1) + '%</strong> of your company' +
     '<div class="stock-btns">' +
-    '<button class="mini-btn" data-stock="player" data-act="buy" data-amt="25000">↩️ Buyback $25k</button>' +
-    '<button class="mini-btn" data-stock="player" data-act="issue" data-amt="100000">🆕 Issue $100k shares</button>' +
-    '<button class="mini-btn dangerous" data-stock="player" data-act="sell" data-amt="25000">Sell $25k of mine</button>' +
+    '<button class="mini-btn" data-stock="player" data-act="buy" data-amt="250000">↩️ Buyback $25k</button>' +
+    '<button class="mini-btn" data-stock="player" data-act="issue" data-amt="1000000">🆕 Issue $1M shares</button>' +
+    '<button class="mini-btn dangerous" data-stock="player" data-act="sell" data-amt="250000">Sell $250k of mine</button>' +
     '</div></div>';
   G.game.rivals.forEach(r => {
     if (r.takenOver) {
@@ -129,8 +129,8 @@ export function renderStocks() {
       (r.sharesOwned ? ' (' + fmt$(r.sharesOwned * r.price) + ')' : '') +
       (takeover ? '<br><span class="up">🚨 50%+ — takeover unlocked! Premium: ' + fmt$(S.takeoverCost(G.game, r.id)) + '</span>' : '') +
       '<div class="stock-btns">' +
-      '<button class="mini-btn" data-stock="' + r.id + '" data-act="buy" data-amt="25000">Buy $25k</button>' +
-      '<button class="mini-btn" data-stock="' + r.id + '" data-act="buy" data-amt="100000">Buy $100k</button>' +
+      '<button class="mini-btn" data-stock="' + r.id + '" data-act="buy" data-amt="250000">Buy $250k</button>' +
+      '<button class="mini-btn" data-stock="' + r.id + '" data-act="buy" data-amt="1000000">Buy $1M</button>' +
       '<button class="mini-btn" data-stock="' + r.id + '" data-act="sell" data-amt="' + Math.round(r.sharesOwned * r.price) + '"' + (r.sharesOwned ? '' : ' disabled') + '>Sell all</button>' +
       '<button class="mini-btn takeover" data-stock="' + r.id + '" data-act="takeover" data-amt="0"' + (takeover ? '' : ' disabled') + '>🚨 Take over</button>' +
       '</div></div>';
@@ -209,14 +209,24 @@ $('stocksList').addEventListener('click', ev => {
 }
 
 export function findEmptyTile(prefer: any, exclude?: Set<string>) {
-  const empties: { x: number; y: number }[] = [];
+  // Cost-aware picker (used by Quick-start): best traffic trade-off after land price/buyout.
+  const owned = new Set((G.game.ownedLand || []).filter(o => (o.cityId || 0) === G.currentCity).map(o => o.x + ',' + o.y));
+  const neutralKeys = new Set((G.game.neutrals || []).filter(n => (n.cityId || 0) === G.currentCity).map(n => n.x + ',' + n.y));
+  const landCostOf = (x: number, y: number) => owned.has(x + ',' + y) ? 0 : neutralKeys.has(x + ',' + y) ? S.landBuyoutPrice(x, y, G.currentCity) : S.landPrice(x, y, G.currentCity);
+  const scored: { x: number; y: number; score: number }[] = [];
   for (let y = 0; y < S.MAP_H; y++) for (let x = 0; x < S.MAP_W; x++) {
-    if (!facilityAt(x, y) && !rivalFacilityAt(x, y) && !isRivalTile(x, y) && !(exclude && exclude.has(x + ',' + y))) empties.push({ x, y });
+    if (facilityAt(x, y) || rivalFacilityAt(x, y) || isRivalTile(x, y)) continue;
+    if (exclude && exclude.has(x + ',' + y)) continue;
+    const t = S.trafficAt(x, y, G.currentCity);
+    const landPenalty = landCostOf(x, y) / 3000000;
+    const score = prefer === 'busy' ? t - landPenalty
+      : prefer === 'quiet' ? -t - landPenalty - (x + (S.MAP_H - 1 - y)) * 0.002 // cluster SW for supply chains
+      : -Math.abs(t - 1.0) - landPenalty;
+    scored.push({ x, y, score });
   }
-  if (!empties.length) return null;
-  if (prefer === 'busy') empties.sort((a, b) => S.trafficAt(b.x, b.y, G.currentCity) - S.trafficAt(a.x, a.y, G.currentCity));
-  else if (prefer === 'quiet') empties.sort((a, b) => (a.x + (S.MAP_H - 1 - a.y)) - (b.x + (S.MAP_H - 1 - b.y)) || S.trafficAt(a.x, a.y, G.currentCity) - S.trafficAt(b.x, b.y, G.currentCity)); // cluster SW for supply chains
-  return empties[0];
+  if (!scored.length) return null;
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0];
 }
 $('btnQuick').addEventListener('click', () => {
   cancelPlacing(); // build in the city currently being viewed
@@ -228,12 +238,13 @@ $('btnQuick').addEventListener('click', () => {
   ];
   // Preflight: pick all plots first (reserving them) and total buildings + land.
   // If anything is unaffordable/unavailable, warn and build NOTHING (atomic package).
+  const ownedTile = (G.game.ownedLand || []).find(o => (o.cityId || 0) === G.currentCity) || null;
   const reserved = new Set<string>();
   const picks: { idx: number; x: number; y: number; landCost: number }[] = [];
   let buildingTotal = 0, landTotal = 0;
   for (const step of plan) {
     const idx = S.ALL_BUILD.findIndex(o => o.type === step.type && o.product === step.product);
-    const tile = idx >= 0 ? findEmptyTile(step.where, reserved) : null;
+    const tile = idx >= 0 ? (step === plan[0] && ownedTile ? { x: ownedTile.x, y: ownedTile.y } : findEmptyTile(step.where, reserved)) : null;
     if (!tile || idx < 0) {
       toast('⚠️ Quick-start cancelled: not enough free plots in ' + S.CITIES[G.currentCity].name + '. Nothing was built.', 'bad');
       return;
@@ -241,7 +252,7 @@ $('btnQuick').addEventListener('click', () => {
     reserved.add(tile.x + ',' + tile.y);
     const owned = (G.game.ownedLand || []).some(o => (o.cityId || 0) === G.currentCity && o.x === tile.x && o.y === tile.y);
     const neutral = (G.game.neutrals || []).some(n => (n.cityId || 0) === G.currentCity && n.x === tile.x && n.y === tile.y);
-    const landCost = owned ? 0 : S.landPrice(tile.x, tile.y, G.currentCity) * (neutral ? S.LAND_BUYOUT_MULT : 1);
+    const landCost = owned ? 0 : neutral ? S.landBuyoutPrice(tile.x, tile.y, G.currentCity) : S.landPrice(tile.x, tile.y, G.currentCity);
     picks.push({ idx, x: tile.x, y: tile.y, landCost });
     buildingTotal += S.ALL_BUILD[idx].cost;
     landTotal += landCost;

@@ -272,7 +272,7 @@ export function simulateDay(s: GameState): void {
       (r.facilities || []).forEach(f => {
         if (f.kind === 'store' && f.productId && P[f.productId]) income += P[f.productId].demand * P[f.productId].refPrice * 0.032 * s.macro;
       });
-      income -= (r.facilities || []).length * 75;
+      income -= (r.facilities || []).length * 750;
       r.cash = (r.cash || 0) + income * 7;
       const weekIdx = Math.floor(s.day / 7);
       const ri = s.rivals.indexOf(r);
@@ -299,13 +299,13 @@ export function simulateDay(s: GameState): void {
   // ---- 8. Stocks, milestones / end conditions ----
   updateStocks(s);
   checkMilestones(s);
-  if (s.cash < -50000) {
+  if (s.cash < -500000) { // bankruptcy threshold, rescaled economy
     s.gameOver = true;
     s.notices.push({ text: '💸 BANKRUPT! The creditors shut you down on Day ' + s.day + '. Final net worth: $' + Math.round(netWorth(s)).toLocaleString() + '. Try again — integrate early, advertise, and watch cash flow.', kind: 'bad' });
   }
   if (!s.won && netWorth(s) >= WIN_NET_WORTH) {
     s.won = true;
-    s.notices.push({ text: '🏆 TYCOON! Net worth $5M reached on Day ' + s.day + ' (' + monthName(s.day) + '). Keep playing in sandbox mode or start a faster run!', kind: 'good' });
+    s.notices.push({ text: '🏆 TYCOON! Net worth $50M reached on Day ' + s.day + ' (' + monthName(s.day) + '). Keep playing in sandbox mode or start a faster run!', kind: 'good' });
   }
 }
 
@@ -349,20 +349,20 @@ function milestone(s: GameState, id: string, text: string, reward: number): void
 }
 function checkMilestones(s: GameState): void {
   const has = kind => s.facilities.some(f => f.kind === kind);
-  if (s.facilities.some(f => f.kind === 'store' && f.soldTotal > 0)) milestone(s, 'first_sale', 'First sale made! You are officially in business.', 2000);
-  if (s.stats.totalSales > 25000) milestone(s, 'sales25k', '$25k in lifetime sales.', 5000);
-  if (has('factory') && s.facilities.some(f => f.kind === 'factory' && f.producedTotal > 200)) milestone(s, 'factory', 'Your factory is humming (200+ units made).', 8000);
-  if (has('primary')) milestone(s, 'integrated', 'Vertical integration started: you own production of raw materials!', 8000);
-  if (s.facilities.some(f => (f.lastShare || 0) >= 30)) milestone(s, 'share30', '30% market share in a product. The giants noticed you.', 15000);
-  if (netWorth(s) >= 1200000) milestone(s, 'nw12', 'Net worth $1.2M — a serious corporation now.', 25000);
-  if (s.stats.bestDayProfit >= 8000) milestone(s, 'bigday', 'Best day profit $8k+. Money is compounding.', 20000);
-  if (s.facilities.length >= 8) milestone(s, 'fleet8', '8 facilities operating. Time for a second look at automation (COO upgrades).', 12000);
-  if (s.facilities.some(f => f.kind === 'media')) milestone(s, 'media1', 'Media empire started! Your brands get a halo boost and the station earns daily.', 15000);
-  if (s.facilities.some(f => f.kind === 'realestate')) milestone(s, 'property1', 'First property collecting rent. Passive income unlocked!', 15000);
-  if (Object.values(s.tech || {}).some(v => v >= 1)) milestone(s, 'research1', 'First research breakthrough complete. Quality up, costs down.', 10000);
-  if (s.facilities.some(f => (f.cityId || 0) > 0)) milestone(s, 'city2', 'Multi-city operator! Watch shipping costs on inland facilities.', 20000);
-  if ((s.rivals || []).some(r => r.sharesOwned > 0)) milestone(s, 'stock1', 'First rival shares bought. Own 50%+ to unlock a hostile takeover!', 15000);
-  if ((s.rivals || []).some(r => r.takenOver)) milestone(s, 'takeover1', 'TAKEOVER complete. One fewer giant to fight!', 60000);
+  if (s.facilities.some(f => f.kind === 'store' && f.soldTotal > 0)) milestone(s, 'first_sale', 'First sale made! You are officially in business.', 20000);
+  if (s.stats.totalSales > 250000) milestone(s, 'sales25k', '$250k in lifetime sales.', 50000);
+  if (has('factory') && s.facilities.some(f => f.kind === 'factory' && f.producedTotal > 200)) milestone(s, 'factory', 'Your factory is humming (200+ units made).', 80000);
+  if (has('primary')) milestone(s, 'integrated', 'Vertical integration started: you own production of raw materials!', 80000);
+  if (s.facilities.some(f => (f.lastShare || 0) >= 30)) milestone(s, 'share30', '30% market share in a product. The giants noticed you.', 150000);
+  if (netWorth(s) >= 12000000) milestone(s, 'nw12', 'Net worth $12M — a serious corporation now.', 250000);
+  if (s.stats.bestDayProfit >= 80000) milestone(s, 'bigday', 'Best day profit $80k+. Money is compounding.', 200000);
+  if (s.facilities.length >= 8) milestone(s, 'fleet8', '8 facilities operating. Time for a second look at automation (COO upgrades).', 120000);
+  if (s.facilities.some(f => f.kind === 'media')) milestone(s, 'media1', 'Media empire started! Your brands get a halo boost and the station earns daily.', 150000);
+  if (s.facilities.some(f => f.kind === 'realestate')) milestone(s, 'property1', 'First property collecting rent. Passive income unlocked!', 150000);
+  if (Object.values(s.tech || {}).some(v => v >= 1)) milestone(s, 'research1', 'First research breakthrough complete. Quality up, costs down.', 100000);
+  if (s.facilities.some(f => (f.cityId || 0) > 0)) milestone(s, 'city2', 'Multi-city operator! Watch shipping costs on inland facilities.', 200000);
+  if ((s.rivals || []).some(r => r.sharesOwned > 0)) milestone(s, 'stock1', 'First rival shares bought. Own 50%+ to unlock a hostile takeover!', 150000);
+  if ((s.rivals || []).some(r => r.takenOver)) milestone(s, 'takeover1', 'TAKEOVER complete. One fewer giant to fight!', 600000);
 }
 
 // ---------- Quest helper for UI ----------
@@ -376,13 +376,13 @@ export function questList(s: GameState): Quest[] {
     { id: 'q2', text: 'Make your first sale', done: !!s.milestonesDone['first_sale'] },
     { id: 'q3', text: 'Build a Factory to make your own goods', done: hasFactory },
     { id: 'q4', text: 'Integrate: build a Farm / Mine / Forestry', done: hasPrimary },
-    { id: 'q5', text: 'Reach $25k lifetime sales', done: s.stats.totalSales > 25000 },
+    { id: 'q5', text: 'Reach $250k lifetime sales', done: s.stats.totalSales > 250000 },
     { id: 'q6', text: 'Hit 30% share in any product', done: Object.values(s.productStats).some(v => v.share >= 30) },
-    { id: 'q7', text: 'Net worth $1.2M', done: netWorth(s) >= 1200000 },
+    { id: 'q7', text: 'Net worth $12M', done: netWorth(s) >= 12000000 },
     { id: 'q7b', text: '⭐ Buy a rival’s shares (Stocks panel)', done: (s.rivals || []).some(r => r.sharesOwned > 0 || r.takenOver) },
     { id: 'q7c', text: '⭐ Research any product to Lv1 (Market panel)', done: Object.values(s.tech || {}).some(v => v >= 1) },
     { id: 'q7d', text: '⭐ Own a Media outlet or Property building', done: s.facilities.some(f => f.kind === 'media' || f.kind === 'realestate') },
     { id: 'q7e', text: '⭐ Expand to Portside ($150k) or Hillcrest ($300k)', done: (s.citiesUnlocked || 1) > 1 },
-    { id: 'q8', text: '🏆 WIN: Net worth $5M' + (s.won ? ' — done!' : ''), done: s.won, final: true },
+    { id: 'q8', text: '🏆 WIN: Net worth $50M' + (s.won ? ' — done!' : ''), done: s.won, final: true },
   ];
 }

@@ -170,8 +170,8 @@ cash flow is the survival constraint.
 - **Real estate (phase 2):** buy land, build apartments/offices, earn rent;
   values follow city growth.
 
-Example starting numbers (tunable): start cash $750k, no debt; specialty store
-≈$120k, factory ≈$250k + machinery per module, farm ≈$80k + land, mine ≈$300k;
+Example starting numbers (tunable): start cash $7.5M, no debt; specialty store
+≈$120k, factory ≈$2.5M + machinery per module, farm ≈$80k + land, mine ≈$300k;
 loan limit ≈2× net worth at 6–12% annual.
 
 ## 10. People: workers and executives
@@ -240,7 +240,7 @@ Inspired by *Capitalism II*: the city is not empty land. Most plots start occupi
 
 - **Map:** 24×18 = 432 plots per city (4× the original 12×9). Foot-traffic formula is parametric in map size; the centre carries the premium.
 - **Neutral occupants:** at city creation (and on unlock/migration) most plots are seeded with neutral local buildings (houses/shops/offices/towers), density by district traffic (centre ~85% occupied, high street ~70%, residential ~50%, suburbs ~35%). They are background occupants: plots must be bought out to build.
-- **Land prices:** `landPrice = 1500 * 2.2^(traffic*3) * cityLandFactor` (Capital City ×1.0, Portside ×0.85, Hillcrest ×1.35), rounded to $100 — suburbs ~$5k, prime centre ~$100k. Building on an empty plot charges the land price on top of the building cost; clearing a neutral occupant costs **1.6× land price** (buyout premium) and removes it.
+- **Land prices:** `landPrice = 30000 * 1.9^(4·traffic) * cityLandFactor` (Capital City ×1.0, Portside ×0.85, Hillcrest ×1.35), rounded to $100 — suburbs ~$84k, high street ~$390k, prime centre peaks ~$2.07M (rescaled economy ×10: start $7.5M, win $50M, all prices/costs/loans ×10 so pacing is unchanged). Building on an empty plot charges the land price on top of the building cost; clearing a neutral occupant costs **land × (2 + 4·traffic)** (buyout premium, ~$18M at prime peaks) and removes it.
 - **Starting positions:** every company starts small and far out. The player begins owning one free quiet suburban plot (gold-outlined when empty); rivals begin with seeded facilities (flagship store/factory/primary + second store) bought with their entry budgets. Nobody starts in the centre.
 - **Owned land:** land paid for is recorded per facility (`landPaid`, included in resale/net-worth value). Selling a building leaves the plot **owned** (gold outline): rebuilding there costs no land price again. Rival-occupied and HQ plots can never be built on.
 - **Rival land race:** weekly, rivals earn income from their mapped stores and every ~3 weeks buy another plot (stores take the busiest free plots, factories mid-traffic, primaries quiet ones), mostly inside their industry specialty and sometimes contesting the player's best product. They also pay land/buyout costs and clear neutrals. Capped at 30 facilities per rival per city. Taking over a rival frees its plots.

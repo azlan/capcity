@@ -15,7 +15,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 
 // 1. Long run invariants: multiple chains + cities + support, 400 days
 {
-  const s = S.createState(); s.cash = 5000000;
+  const s = S.createState(); s.cash = 50000000;
   build(s, 'Farm', 'wheat', 1, 7); build(s, 'Factory', 'flour', 2, 7); build(s, 'Bakery', 'bread', 3, 7); build(s, 'Store', 'bread', 6, 4);
   build(s, 'Forestry', 'timber', 1, 1); build(s, 'Sawmill', 'lumber', 2, 1); build(s, 'Factory', 'furniture', 3, 1); build(s, 'Store', 'furniture', 6, 3);
   build(s, 'Mine', 'iron', 4, 1); build(s, 'TV Station', null, 5, 2); build(s, 'Apartment Building', null, 6, 2); build(s, 'R&D Lab', null, 7, 2);
@@ -71,7 +71,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 
 // 4. Save round-trip fidelity
 {
-  const s = S.createState(); s.cash = 2000000;
+  const s = S.createState(); s.cash = 20000000;
   const st = build(s, 'Store', 'bread', 6, 4); st.up.capacity = 2; st.price = 4.2;
   build(s, 'Mine', 'copper', 3, 3);
   S.buyResearch(s, 'cheese'); S.unlockCity(s, 1);
@@ -93,7 +93,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 // 5. Loans bounds
 {
   const s = S.createState();
-  S.takeLoan(s); assert.strictEqual(s.debt, 250000);
+  S.takeLoan(s); assert.strictEqual(s.debt, 2500000);
   S.repayLoan(s, 999999999); assert.strictEqual(s.debt, 0);
   assert.strictEqual(S.repayLoan(s, 100).ok, false);
   console.log('5 loans OK');
@@ -101,7 +101,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 
 // 6. Upgrades caps + UpgradeAll consistency
 {
-  const s = S.createState(); s.cash = 10000000;
+  const s = S.createState(); s.cash = 50000000;
   const f = build(s, 'Store', 'bread', 6, 4);
   const r = S.buyUpgradeAll(s, f.id);
   assert(r.ok && r.bought > 0);
@@ -114,17 +114,17 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 
 // 7. Stocks: buy/sell/takeover gates, issue dilution
 {
-  const s = S.createState(); s.cash = 10000000;
+  const s = S.createState(); s.cash = 50000000;
   const r = s.rivals[0];
   assert.strictEqual(S.takeoverRival(s, r.id).ok, false, 'takeover blocked below 50%');
   let guard = 0;
-  while (S.rivalOwnedPct(r) < 50 && guard++ < 80) assert(S.tradeStock(s, r.id, 200000, 'buy').ok);
+  while (S.rivalOwnedPct(r) < 50 && guard++ < 200) assert(S.tradeStock(s, r.id, 200000, 'buy').ok);
   const cashBefore = s.cash;
   assert(S.takeoverRival(s, r.id).ok);
   assert(r.takenOver && r.sharesOwned === 0);
   assert(s.cash !== cashBefore);
   const ownBefore = s.playerStock.ownedShares / s.playerStock.sharesOut;
-  S.issueShares(s, 100000);
+  S.issueShares(s, 1000000);
   assert(s.playerStock.ownedShares / s.playerStock.sharesOut < ownBefore, 'issue dilutes');
   console.log('7 stocks/takeover OK');
 }
@@ -146,29 +146,33 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
     let total = 0;
     for (let trial = 0; trial < 3; trial++) {
       const s = S.createState();
-      s.rivals.forEach(r => { const rp = r.products.bread; rp.price = S.P.bread.refPrice; rp.quality = 65; rp.brand = 50; rp.strength = 0.7; }); // normalize rivals: isolate the price effect
+      s.rivals.forEach(r => { const rp = r.products.bread; rp.price = S.P.bread.refPrice; rp.quality = 65; rp.brand = 50; rp.strength = 0.7; r.facilities = []; }); // normalize rivals: isolate the price effect
       const f = build(s, 'Store', 'bread', 6, 4); f.price = price;
-      for (let i = 0; i < 20; i++) S.simulateDay(s);
+      for (let i = 0; i < 5; i++) { // short window: before brand ramp/weekly expansion can saturate or sway the result
+        S.simulateDay(s);
+        s.macro = 1; s.trends = {}; // pin macro/trends/rival pricing daily: isolate the price effect from random events
+        s.rivals.forEach(r => { const rp = r.products.bread; rp.price = S.P.bread.refPrice; rp.quality = 65; rp.brand = 50; });
+      }
       total += f.soldTotal;
     }
     return total;
   };
-  assert(salesAt(2.5) > salesAt(7), 'cheap sells more');
+  assert(salesAt(25) > salesAt(200), 'cheap sells more'); // rescaled economy: bread ref is $38; $200 is demand-limited, $25 hits the cap
   console.log('9 elasticity OK');
 }
 
 // 10. Bankruptcy + win thresholds
 {
-  const s = S.createState(); s.cash = -60000;
-  S.simulateDay(s); assert(s.gameOver, 'bankrupt below -50k');
-  const w = S.createState(); w.cash = 4900000; S.simulateDay(w); assert(!w.won);
-  const w2 = S.createState(); w2.cash = 5100000; S.simulateDay(w2); assert(w2.won);
+  const s = S.createState(); s.cash = -600000;
+  S.simulateDay(s); assert(s.gameOver, 'bankrupt below -500k');
+  const w = S.createState(); w.cash = 49000000; S.simulateDay(w); assert(!w.won);
+  const w2 = S.createState(); w2.cash = 51000000; S.simulateDay(w2); assert(w2.won);
   console.log('10 bankruptcy/win thresholds OK');
 }
 
 // 11. Media + property income
 {
-  const s = S.createState(); s.cash = 1000000;
+  const s = S.createState(); s.cash = 10000000;
   const tv = build(s, 'TV Station', null, 6, 2);
   const apt = build(s, 'Apartment Building', null, 5, 2);
   for (let i = 0; i < 10; i++) S.simulateDay(s);
@@ -178,7 +182,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 }
 // 12. Stock exploits blocked: rival buys clamped to float, takeover cost never negative, buyback needs public float
 {
-  const s = S.createState(); s.cash = 50000000;
+  const s = S.createState(); s.cash = 500000000;
   const r = s.rivals[0];
   const tr = S.tradeStock(s, r.id, 40000000, 'buy');
   assert(tr.ok); assert(r.sharesOwned <= r.sharesOut, 'owned clamped to float');
@@ -194,9 +198,9 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 {
   const s = S.createState();
   const before = S.netWorth(s);
-  for (let i = 0; i < 50; i++) S.issueShares(s, 100000);
+  for (let i = 0; i < 50; i++) S.issueShares(s, 1000000);
   const after = S.netWorth(s);
-  assert(after < 1100000, 'issuance does not mint net worth: ' + after);
+  assert(after < before * 1.15, 'issuance does not mint net worth: ' + after);
   assert(after > before * 0.7, 'founder equity roughly preserved: ' + before + ' -> ' + after);
   console.log('13 issuance neutrality OK (' + Math.round(before) + ' -> ' + Math.round(after) + ')');
 }
@@ -205,10 +209,10 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 {
   const s = S.createState();
   const f = build(s, 'Bakery', 'bread', 3, 3);
-  s.cash = 100; // broke after building: auto-buy must respect this
+  s.cash = 1000; // broke after building: auto-buy must respect this
   S.simulateDay(s);
   assert(f.lastProduced <= 110, 'production limited to affordable inputs: ' + f.lastProduced);
-  assert(s.cash > -400, 'cash not plunged by auto-buy: ' + s.cash);
+  assert(s.cash > -3000, 'cash not plunged by auto-buy: ' + s.cash);
   console.log('14 factory affordability OK (produced ' + f.lastProduced + ', cash ' + Math.round(s.cash) + ')');
 }
 
@@ -283,16 +287,16 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   const cashBefore = s.cash;
   const st = S.buildFacility(s, S.ALL_BUILD.findIndex(v => v.type === 'Store' && v.product === 'bread'), so.x, so.y, 0);
   assert(st.ok, 'build on owned plot: ' + st.reason);
-  assert.strictEqual(Math.round(cashBefore - s.cash), 34000, 'owned plot build charges building only');
+  assert.strictEqual(Math.round(cashBefore - s.cash), 340000, 'owned plot build charges building only');
   assert.strictEqual(st.facility.landPaid, 0);
   S.sellFacility(s, st.facility.id);
   assert(s.ownedLand.some(o => o.x === so.x && o.y === so.y), 'plot still owned after sell');
   const neu = s.neutrals.find(n => n.cityId === 0);
-  const expectedLand = Math.round(S.landPrice(neu.x, neu.y, 0) * 1.6);
+  const expectedLand = S.landBuyoutPrice(neu.x, neu.y, 0);
   const cash2 = s.cash;
   const fb = S.buildFacility(s, S.ALL_BUILD.findIndex(v => v.type === 'Farm' && v.product === 'wheat'), neu.x, neu.y, 0);
   assert(fb.ok, 'buyout build: ' + fb.reason);
-  assert.strictEqual(Math.round(cash2 - s.cash), 24000 + expectedLand, 'buyout total = building + 1.6x land');
+  assert.strictEqual(Math.round(cash2 - s.cash), 240000 + expectedLand, 'buyout total = building + 1.6x land');
   assert(!s.neutrals.includes(neu), 'neutral cleared');
   const reloaded = JSON.parse(JSON.stringify(s)); S.ensurePhase2State(reloaded);
   assert(reloaded.neutrals.length >= 100 && reloaded.ownedLand.length >= 0);

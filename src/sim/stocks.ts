@@ -49,7 +49,7 @@ export function tradeStock(s: GameState, corpId: string, amountUSD: number, side
 export function issueShares(s: GameState, amountUSD: number): ActionResult {
   ensurePhase2State(s);
   const ps = s.playerStock;
-  const shares = Math.floor((amountUSD || 100000) / ps.price);
+  const shares = Math.floor((amountUSD || 1000000) / ps.price);
   if (shares < 10) return { ok: false, reason: 'Share price too low' };
   ps.sharesOut += shares; s.cash += shares * ps.price; // issued at book price: founder equity unchanged (dilution offsets cash in)
   return { ok: true, message: '🆕 Issued ' + shares.toLocaleString() + ' new shares (+$' + Math.round(shares * ps.price).toLocaleString() + '). Your ownership: ' + Math.round(ps.ownedShares / ps.sharesOut * 100) + '%.' };

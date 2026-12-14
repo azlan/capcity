@@ -42,13 +42,13 @@ export function renderSelected() {
         : 'Quiet plot — fine for farms/factories, weak for stores.';
       const placingOpt = G.selectedBuildIdx !== null ? S.ALL_BUILD[G.selectedBuildIdx] : null;
       const isHQTile = G.currentCity === 0 && ((selTile.x === 0 && selTile.y === 0) || (selTile.x === S.MAP_W - 1 && selTile.y === 0) || (selTile.x === 0 && selTile.y === S.MAP_H - 1));
-      const landCostHere = ownedHere ? 0 : S.landPrice(selTile.x, selTile.y, G.currentCity) * (neuEntry ? 1.6 : 1);
+      const landCostHere = ownedHere ? 0 : neuEntry ? S.landBuyoutPrice(selTile.x, selTile.y, G.currentCity) : S.landPrice(selTile.x, selTile.y, G.currentCity);
       const verdict = placingOpt
         ? '<p>' + (isHQTile ? '🚫 Rival HQ plot — cannot build here.' : G.game.cash >= placingOpt.cost + landCostHere ? '✅ Can build <strong>' + placingOpt.type + (placingOpt.product ? ' · ' + S.P[placingOpt.product].name : '') + '</strong> here for ' + fmt$(placingOpt.cost + landCostHere) + ' (' + fmt$(placingOpt.cost) + ' building + ' + (ownedHere ? '$0 owned land' : fmt$(Math.round(landCostHere)) + ' land') + ').' : '⚠️ Cannot afford <strong>' + placingOpt.type + '</strong> here — needs ' + fmt$(placingOpt.cost + landCostHere) + ' incl. land, you have ' + fmt$(G.game.cash) + '.') + '</p>'
         : '';
       body.innerHTML = '<dl class="kv"><dt>District</dt><dd>' + S.CITIES[G.currentCity].name + ' · ' + S.districtAt(selTile.x, selTile.y, G.currentCity) + '</dd>' +
         '<dt>Foot traffic</dt><dd>×' + t.toFixed(2) + '</dd>' +
-        '<dt>Land price</dt><dd>' + (ownedHere ? 'Owned (free)' : fmt$(Math.round(S.landPrice(selTile.x, selTile.y, G.currentCity) * (neuEntry ? 1.6 : 1))) + (neuEntry ? ' buyout' : '')) + '</dd></dl><p>' + tip + '</p>' +
+        '<dt>Land price</dt><dd>' + (ownedHere ? 'Owned (free)' : fmt$(Math.round(neuEntry ? S.landBuyoutPrice(selTile.x, selTile.y, G.currentCity) : S.landPrice(selTile.x, selTile.y, G.currentCity))) + (neuEntry ? ' buyout' : '')) + '</dd></dl><p>' + tip + '</p>' +
         (neuEntry ? '<p>🏠 Occupied by a local ' + neuEntry.kind + ' — building here buys it out.</p>' : '') +
         '<p class="muted">Pick a building card below, then click this plot to build.</p>' + verdict;
     } else {
