@@ -15,8 +15,8 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   build(s, 'Farm', 'wheat', 1, 7); build(s, 'Factory', 'flour', 2, 7); build(s, 'Bakery', 'bread', 3, 7); build(s, 'Store', 'bread', 6, 4);
   build(s, 'Forestry', 'timber', 1, 1); build(s, 'Sawmill', 'lumber', 2, 1); build(s, 'Factory', 'furniture', 3, 1); build(s, 'Store', 'furniture', 6, 3);
   build(s, 'Mine', 'iron', 4, 1); build(s, 'TV Station', null, 5, 2); build(s, 'Apartment Building', null, 6, 2); build(s, 'R&D Lab', null, 7, 2);
-  build(s, 'Store', 'bread', 6, 4, 1); // Portside store (city 1, locked in rules but sim allows; unlock below for realism)
-  s.citiesUnlocked = 2;
+  s.citiesUnlocked = 2; // unlock Portside before building there (locked-city guard)
+  build(s, 'Store', 'bread', 6, 4, 1);
   S.buyResearch(s, 'bread');
   S.takeLoan(s);
   for (let d = 0; d < 400; d++) {
@@ -167,4 +167,55 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   assert((s.mediaRevenueTotal || 0) > 0 && (s.rentRevenueTotal || 0) > 0);
   console.log('11 media/property income OK');
 }
+// 12. Stock exploits blocked: rival buys clamped to float, takeover cost never negative, buyback needs public float
+{
+  const s = S.createState(); s.cash = 50000000;
+  const r = s.rivals[0];
+  const tr = S.tradeStock(s, r.id, 40000000, 'buy');
+  assert(tr.ok); assert(r.sharesOwned <= r.sharesOut, 'owned clamped to float');
+  assert(S.takeoverCost(s, r.id) >= 0, 'takeover cost never negative');
+  const s2 = S.createState();
+  const bb = S.tradeStock(s2, 'player', 25000, 'buy');
+  assert.strictEqual(bb.ok, false, 'buyback blocked at 100% ownership (no float)');
+  assert(s2.playerStock.ownedShares <= s2.playerStock.sharesOut);
+  console.log('12 stock exploits blocked OK');
+}
+
+// 13. Issuing shares cannot inflate founder net worth to the win threshold
+{
+  const s = S.createState();
+  const before = S.netWorth(s);
+  for (let i = 0; i < 50; i++) S.issueShares(s, 100000);
+  const after = S.netWorth(s);
+  assert(after < 1100000, 'issuance does not mint net worth: ' + after);
+  assert(after > before * 0.7, 'founder equity roughly preserved: ' + before + ' -> ' + after);
+  console.log('13 issuance neutrality OK (' + Math.round(before) + ' -> ' + Math.round(after) + ')');
+}
+
+// 14. Factory auto-buy respects cash (no forced bankruptcy spiral)
+{
+  const s = S.createState();
+  const f = build(s, 'Bakery', 'bread', 3, 3);
+  s.cash = 100; // broke after building: auto-buy must respect this
+  S.simulateDay(s);
+  assert(f.lastProduced <= 110, 'production limited to affordable inputs: ' + f.lastProduced);
+  assert(s.cash > -400, 'cash not plunged by auto-buy: ' + s.cash);
+  console.log('14 factory affordability OK (produced ' + f.lastProduced + ', cash ' + Math.round(s.cash) + ')');
+}
+
+// 15. Locked-city build rejected; empty store claims no demand share
+{
+  const s = S.createState();
+  const bad = S.buildFacility(s, S.ALL_BUILD.findIndex(v => v.type === 'Store' && v.product === 'bread'), 6, 4, 1);
+  assert.strictEqual(bad.ok, false, 'locked city build rejected');
+  const a = build(s, 'Store', 'bread', 6, 4); a.stockQty = 1000;
+  const b = build(s, 'Store', 'bread', 5, 4); b.buyMarket = false; b.stockQty = 0;
+  s.cash = 100000;
+  S.simulateDay(s);
+  assert.strictEqual(b.lastSold, 0);
+  assert.strictEqual(b.lastShare, 0, 'empty store reports 0 share');
+  assert(a.lastSold > 0, 'stocked store sells');
+  console.log('15 locked-city + empty-store share OK');
+}
+
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

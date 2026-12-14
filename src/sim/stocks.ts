@@ -1,5 +1,5 @@
 import { PRODUCTS } from './data.js';
-import { ensurePhase2State, netWorth } from './state.js';
+import { ensurePhase2State, companyEquity } from './state.js';
 import type { GameState, Rival } from './state.js';
 import type { ActionResult } from './build.js';
 
@@ -7,19 +7,20 @@ export function rivalOwnedPct(r: Rival): number { return r.sharesOut ? (r.shares
 export function takeoverCost(s: GameState, rivalId: string): number {
   const r = s.rivals.find(v => v.id === rivalId);
   if (!r || r.takenOver) return Infinity;
-  return (r.sharesOut - r.sharesOwned) * r.price * 1.2;
+  return Math.max(0, r.sharesOut - r.sharesOwned) * r.price * 1.2;
 }
 export function tradeStock(s: GameState, corpId: string, amountUSD: number, side: string): ActionResult {
   ensurePhase2State(s);
   if (!(amountUSD > 0)) return { ok: false, reason: 'Pick an amount' };
   if (corpId === 'player') {
     const ps = s.playerStock;
-    if (side === 'buy') { // buyback: retire shares from the public
-      const shares = Math.min(Math.floor(amountUSD / ps.price), Math.floor(ps.sharesOut * 0.6));
-      if (shares < 10) return { ok: false, reason: 'Buyback too small' };
+    if (side === 'buy') { // buyback: retire shares from the public float only (never your own holding)
+      const floatShares = Math.max(0, ps.sharesOut - ps.ownedShares);
+      const shares = Math.min(Math.floor(amountUSD / ps.price), floatShares, Math.max(0, Math.floor(ps.sharesOut * 0.6)));
+      if (shares < 10) return { ok: false, reason: floatShares < 10 ? 'No public shares to buy back — issue shares first' : 'Buyback too small' };
       const cost = shares * ps.price;
       if (s.cash < cost) return { ok: false, reason: 'Not enough cash' };
-      s.cash -= cost; ps.sharesOut -= shares; ps.price *= 1.03;
+      s.cash -= cost; ps.sharesOut -= shares; // no artificial pump: daily repricing to book value handles price
       return { ok: true, message: '↩️ Bought back ' + shares.toLocaleString() + ' shares. Your ownership rises to ' + Math.round(ps.ownedShares / ps.sharesOut * 100) + '%.' };
     }
     const shares = Math.min(Math.floor(amountUSD / ps.price), ps.ownedShares);
@@ -31,11 +32,12 @@ export function tradeStock(s: GameState, corpId: string, amountUSD: number, side
   const r = s.rivals.find(v => v.id === corpId);
   if (!r || r.takenOver) return { ok: false, reason: 'That company no longer exists' };
   if (side === 'buy') {
-    const shares = Math.floor(amountUSD / r.price);
-    if (shares < 10) return { ok: false, reason: 'Order too small' };
+    const floatShares = Math.max(0, r.sharesOut - r.sharesOwned);
+    const shares = Math.min(Math.floor(amountUSD / r.price), floatShares);
+    if (shares < 10) return { ok: false, reason: floatShares < 10 ? 'All shares already owned' : 'Order too small' };
     const cost = shares * r.price;
     if (s.cash < cost) return { ok: false, reason: 'Not enough cash' };
-    s.cash -= cost; r.sharesOwned += shares; r.price *= 1.015;
+    s.cash -= cost; r.sharesOwned += shares; // no artificial pump (would allow buy/sell flip profit loops)
     const pct = rivalOwnedPct(r);
     return { ok: true, message: '📈 Bought ' + shares.toLocaleString() + ' shares of ' + r.name + '. You own ' + pct.toFixed(1) + '%' + (pct >= 50 ? ' — TAKEOVER UNLOCKED! 🚨' : '.') };
   }
@@ -49,7 +51,7 @@ export function issueShares(s: GameState, amountUSD: number): ActionResult {
   const ps = s.playerStock;
   const shares = Math.floor((amountUSD || 100000) / ps.price);
   if (shares < 10) return { ok: false, reason: 'Share price too low' };
-  ps.sharesOut += shares; s.cash += shares * ps.price; ps.price *= 0.98;
+  ps.sharesOut += shares; s.cash += shares * ps.price; // issued at book price: founder equity unchanged (dilution offsets cash in)
   return { ok: true, message: '🆕 Issued ' + shares.toLocaleString() + ' new shares (+$' + Math.round(shares * ps.price).toLocaleString() + '). Your ownership: ' + Math.round(ps.ownedShares / ps.sharesOut * 100) + '%.' };
 }
 export function takeoverRival(s: GameState, rivalId: string): ActionResult {
@@ -70,7 +72,7 @@ export function updateStocks(s: GameState): void {
   ensurePhase2State(s);
   const ps = s.playerStock;
   ps.prevPrice = ps.price;
-  const target = Math.max(0.5, netWorth(s) / Math.max(1000, ps.sharesOut));
+  const target = Math.max(0.5, companyEquity(s) / Math.max(1000, ps.sharesOut));
   ps.price += (target - ps.price) * 0.18;
   ps.price *= 1 + (Math.random() - 0.5) * 0.03 + Math.max(-0.02, Math.min(0.02, (s.stats.lastDayProfit || 0) / 400000));
   ps.price = Math.max(0.5, Math.min(500, ps.price));

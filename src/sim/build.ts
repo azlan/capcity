@@ -11,6 +11,7 @@ export function buildFacility(s: GameState, optIndex: number, x: number, y: numb
   if (!opt) return { ok: false, reason: 'Unknown building' };
   if (s.cash < opt.cost) return { ok: false, reason: 'Not enough cash ($' + opt.cost.toLocaleString() + ' needed)' };
   if (s.facilities.some(f => f.x === x && f.y === y && (f.cityId || 0) === cityId)) return { ok: false, reason: 'Plot occupied' };
+  if (cityId >= (s.citiesUnlocked || 1)) return { ok: false, reason: 'City locked — unlock it from the city tabs first' };
   s.cash -= opt.cost;
   const f = {
     id: nextId(), kind: opt.kind, type: opt.type, productId: opt.product,

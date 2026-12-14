@@ -20,7 +20,7 @@ export interface GameState {
   pool: Record<string, PoolSlot>; brand: Record<string, { awareness: number; loyalty: number }>;
   rivals: Rival[]; tech: Record<string, number>; citiesUnlocked: number;
   mediaRevenueTotal?: number; rentRevenueTotal?: number; playerStock: PlayerStock;
-  macro: number; macroLabel: string; supplyFactor: number; supplyLabel: string;
+  macro: number; macroLabel: string; supplyFactor: number; supplyLabel: string; supplyByProduct: Record<string, number>;
   trends: Record<string, { factor: number; daysLeft: number }>;
   stats: { totalSales: number; totalProfit: number; lastDayProfit: number; lastDaySales: number; unitsSold: number; bestDayProfit: number };
   productStats: Record<string, { sold: number; share: number }>;
@@ -60,7 +60,7 @@ export function createState(): GameState {
     tech: {}, citiesUnlocked: 1, mediaRevenueTotal: 0, rentRevenueTotal: 0,
     playerStock: { sharesOut: 100000, ownedShares: 100000, price: 7.5, prevPrice: 7.5 },
     macro: 1.0, macroLabel: 'Steady growth',
-    supplyFactor: 1.0, supplyLabel: '',
+    supplyFactor: 1.0, supplyLabel: '', supplyByProduct: {},
     trends: {},            // productId -> {factor, daysLeft}
     stats: { totalSales: 0, totalProfit: 0, lastDayProfit: 0, lastDaySales: 0, unitsSold: 0, bestDayProfit: 0 },
     productStats: {},      // productId -> {sold7d[], share}
@@ -84,14 +84,22 @@ export function facilityValue(f: Facility): number {
   if (f.kind === 'realestate') v *= 1 + (f.ageDays || 0) * 0.001; // ~36%/year appreciation
   return v;
 }
-export function netWorth(s: GameState): number {
-  let nw = s.cash - s.debt;
-  (s.rivals || []).forEach(r => { if (!r.takenOver && r.sharesOwned) nw += r.sharesOwned * (r.price || 0); });
-  s.facilities.forEach(f => { nw += facilityValue(f); });
-  PRODUCTS.forEach(p => { nw += s.pool[p.id].qty * p.wholesale * 0.7; });
+export function companyEquity(s: GameState): number {
+  let eq = s.cash - s.debt;
+  s.facilities.forEach(f => { eq += facilityValue(f); });
+  PRODUCTS.forEach(p => { eq += s.pool[p.id].qty * p.wholesale * 0.7; });
   s.facilities.filter(f => f.kind === 'store').forEach(f => {
-    nw += (f.stockQty || 0) * P[f.productId!].wholesale * 0.7;
+    eq += (f.stockQty || 0) * P[f.productId!].wholesale * 0.7;
   });
+  return eq;
+}
+/** Founder's wealth: your ownership fraction of company equity + value of rival shares you hold.
+    Issuing/selling your own shares is therefore (approx.) wealth-neutral — no issue-to-win exploit. */
+export function netWorth(s: GameState): number {
+  const ps = s.playerStock;
+  const ownFrac = ps && ps.sharesOut ? Math.max(0, Math.min(1, ps.ownedShares / ps.sharesOut)) : 1;
+  let nw = Math.max(0, companyEquity(s)) * ownFrac;
+  (s.rivals || []).forEach(r => { if (!r.takenOver && r.sharesOwned) nw += r.sharesOwned * (r.price || 0); });
   return nw;
 }
 export function upgradeCost(f: Facility, key: string): number {
@@ -160,9 +168,11 @@ export function ensurePhase2State(s: GameState): GameState {
   if (!s.citiesUnlocked) s.citiesUnlocked = 1;
   if (!s.playerStock) s.playerStock = { sharesOut: 100000, ownedShares: 100000, price: Math.max(1, (s.cash || 750000) / 100000), prevPrice: 7.5 };
   s.playerStock.prevPrice = s.playerStock.prevPrice || s.playerStock.price;
+  s.playerStock.ownedShares = Math.max(0, Math.min(s.playerStock.ownedShares || 0, s.playerStock.sharesOut));
   (s.rivals || []).forEach((r, i) => {
     if (!r.sharesOut) r.sharesOut = 100000;
     if (r.sharesOwned == null) r.sharesOwned = 0;
+    if (r.sharesOwned > r.sharesOut) r.sharesOwned = r.sharesOut;
     if (!r.price) { r.price = 14 + i * 6; }
     if (!r.prevPrice) r.prevPrice = r.price;
     if (r.takenOver == null) r.takenOver = false;
@@ -170,12 +180,40 @@ export function ensurePhase2State(s: GameState): GameState {
     // rivals created before electronics/oil existed lack some products:
     PRODUCTS.filter(p => p.tier === 'finished').forEach(p => { if (!r.products[p.id]) r.products[p.id] = rivalProduct(p); });
   });
+  if (!s.pool) s.pool = {};
+  if (!s.brand) s.brand = {};
+  if (!s.trends) s.trends = {};
+  if (!s.notices) s.notices = [];
+  if (!s.salePops) s.salePops = [];
+  if (!s.productStats) s.productStats = {};
+  if (!s.supplyByProduct) s.supplyByProduct = {};
+  if (typeof s.macro !== 'number') s.macro = 1;
+  if (!s.macroLabel) s.macroLabel = 'Steady growth';
+  if (typeof s.supplyFactor !== 'number') s.supplyFactor = 1;
+  if (!s.stats) s.stats = { totalSales: 0, totalProfit: 0, lastDayProfit: 0, lastDaySales: 0, unitsSold: 0, bestDayProfit: 0 };
+  else {
+    const sd = { totalSales: 0, totalProfit: 0, lastDayProfit: 0, lastDaySales: 0, unitsSold: 0, bestDayProfit: 0 } as unknown as Record<string, number>;
+    Object.keys(sd).forEach(k => { if (typeof (s.stats as unknown as Record<string, number>)[k] !== 'number') (s.stats as unknown as Record<string, number>)[k] = sd[k]; });
+  }
+  PRODUCTS.forEach(p => {
+    if (!s.pool[p.id]) s.pool[p.id] = { qty: 0, avgCost: p.wholesale, quality: p.baseQuality };
+    if (!s.brand[p.id]) s.brand[p.id] = { awareness: 12, loyalty: 30 };
+    if (s.tech[p.id] == null) s.tech[p.id] = 0;
+    if (!s.productStats[p.id]) s.productStats[p.id] = { sold: 0, share: 0 };
+  });
   (s.facilities || []).forEach(f => {
     if (f.cityId == null) f.cityId = 0;
     if (f.ageDays == null) f.ageDays = 0;
+    if (!f.up) f.up = { capacity: 0, quality: 0, advertising: 0, automation: 0 };
+    else { f.up.capacity = f.up.capacity || 0; f.up.quality = f.up.quality || 0; f.up.advertising = f.up.advertising || 0; f.up.automation = f.up.automation || 0; }
+    if (typeof f.stockQty !== 'number') f.stockQty = 0;
+    if (typeof f.stockCost !== 'number') f.stockCost = f.productId ? P[f.productId].wholesale : 0;
+    if (typeof f.stockQuality !== 'number') f.stockQuality = 60;
+    if (typeof f.price !== 'number') f.price = f.productId ? P[f.productId].refPrice : 0;
+    if (typeof f.traffic !== 'number') f.traffic = 1;
     // Reserve: null = infinite (JSON-safe; Infinity used to serialize to null and falsely deplete farms).
     if (f.productId && RESERVABLE[f.productId] !== undefined) {
-      if (typeof f.reserve !== 'number' || !isFinite(f.reserve)) f.reserve = RESERVABLE[f.productId];
+      if (typeof f.reserve !== 'number' || !isFinite(f.reserve)) { f.reserve = RESERVABLE[f.productId]; f.depleted = false; f._depletedNotified = false; }
     } else {
       f.reserve = null;
       if (f.depleted) { f.depleted = false; f._depletedNotified = false; }

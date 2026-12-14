@@ -5,6 +5,10 @@ import { updateStocks } from './stocks.js';
 import type { GameState } from './state.js';
 
 // ---------- Daily simulation ----------
+function supplyFactorFor(s: GameState, productId: string): number {
+  const per = s.supplyByProduct ? s.supplyByProduct[productId] : undefined;
+  return per !== undefined ? per : (s.supplyFactor ?? 1);
+}
 function brandFactor(s: GameState, productId: string): number {
   const b = s.brand[productId];
   return 0.55 + b.awareness / 110 + b.loyalty / 400;
@@ -27,6 +31,10 @@ export function simulateDay(s: GameState): void {
     if (s.trends[k].daysLeft <= 0) delete s.trends[k];
   });
   s.supplyFactor += (1 - s.supplyFactor) * 0.04;
+  if (s.supplyByProduct) Object.keys(s.supplyByProduct).forEach(k => {
+    const nf = s.supplyByProduct[k] + (1 - s.supplyByProduct[k]) * 0.04;
+    if (Math.abs(nf - 1) < 0.01) delete s.supplyByProduct[k]; else s.supplyByProduct[k] = nf;
+  });
 
   // ---- 1. Primary production ----
   s.facilities.filter(f => f.kind === 'primary').forEach(f => {
@@ -61,13 +69,15 @@ export function simulateDay(s: GameState): void {
       let canMake = availPool / per;
       let needShort = Math.max(0, want * per - availPool);
       if (f.buyMarket && needShort > 0) {
-        const buyQty = needShort;
-        const unitPrice = P[inp].wholesale * s.supplyFactor * 1.05 * cityOf(f).marketFactor;
-        s.cash -= buyQty * unitPrice;
-        bought += buyQty;
-        addToPool(s, inp, buyQty, unitPrice, 55);
-        canMake = want;
-        f.lastBoughtMarket = buyQty;
+        const unitPrice = P[inp].wholesale * supplyFactorFor(s, inp) * 1.05 * cityOf(f).marketFactor;
+        const buyQty = Math.min(needShort, Math.floor(Math.max(0, s.cash) / unitPrice));
+        if (buyQty > 0) {
+          s.cash -= buyQty * unitPrice;
+          bought += buyQty;
+          addToPool(s, inp, buyQty, unitPrice, 55);
+          canMake = Math.min(want, (availPool + buyQty) / per);
+          f.lastBoughtMarket = buyQty;
+        } else { f.lastBoughtMarket = 0; }
       } else { f.lastBoughtMarket = 0; }
       limiting = Math.min(limiting, Math.floor(canMake));
     });
@@ -83,7 +93,7 @@ export function simulateDay(s: GameState): void {
       const inQ = inputQtySum > 0 ? inputQualitySum / inputQtySum : null;
       f.lastQuality = qualityOf(s, f, inQ);
       const techLvl = (s.tech && s.tech[f.productId!]) || 0;
-      if (cityOf(f).shipRate > 0) s.cash -= inputCostTotal * cityOf(f).shipRate; // intercity shipping on inputs
+      if (cityOf(f).shipRate > 0) s.cash -= Math.min(inputCostTotal * cityOf(f).shipRate, Math.max(0, s.cash)); // intercity shipping on inputs (never forced below zero)
       const unitCost = (inputCostTotal * (1 + cityOf(f).shipRate)) / make + p.recipe!.opCost * (1 - 0.05 * techLvl);
       addToPool(s, f.productId!, make, unitCost, f.lastQuality);
       f.lastProduced = make; f.producedTotal += make;
@@ -108,10 +118,10 @@ export function simulateDay(s: GameState): void {
         f.stockCost = (f.stockCost * f.stockQty + slot.avgCost * fromPool) / total;
         f.stockQuality = (f.stockQuality * f.stockQty + slot.quality * fromPool) / total;
         f.stockQty = total; need -= fromPool;
-        if (cityOf(f).shipRate > 0) s.cash -= fromPool * P[f.productId!].wholesale * cityOf(f).shipRate; // shipped in from HQ warehouse
+        if (cityOf(f).shipRate > 0) s.cash -= Math.min(fromPool * P[f.productId!].wholesale * cityOf(f).shipRate, Math.max(0, s.cash)); // shipped in from HQ warehouse
       }
       if (need > 0 && f.buyMarket) {
-        const unitPrice = P[f.productId!].wholesale * s.supplyFactor * 1.05 * cityOf(f).marketFactor;
+        const unitPrice = P[f.productId!].wholesale * supplyFactorFor(s, f.productId!) * 1.05 * cityOf(f).marketFactor;
         const buyQty = Math.floor(need);
         if (buyQty > 0 && s.cash > buyQty * unitPrice) {
           s.cash -= buyQty * unitPrice;
@@ -131,10 +141,11 @@ export function simulateDay(s: GameState): void {
   const mediaCount = mediaBonus(s);
   PRODUCTS.filter(p => p.tier === 'finished').forEach(p => {
     const playerBrandAdj = brandFactor(s, p.id) * (1 + supportAd * 0.06 + mediaCount * 0.05);
-    let soldHere = 0, aggPlayerW = 0, aggTotalW = 0;
+    let soldHere = 0, aggPlayerW = 0, aggTotalW = 0, aggSold = 0, aggDemand = 0;
     for (let cid = 0; cid < CITIES.length; cid++) {
       if (cid >= (s.citiesUnlocked || 1)) continue;
       const city = CITIES[cid];
+      let citySold = 0;
       const stores = s.facilities.filter(f => f.kind === 'store' && f.productId! === p.id && (f.cityId || 0) === cid);
       let cityDemand = p.demand * s.macro * seasonFactorFor(p.id, s.day) * city.demand;
       if (cid === 2 && (p.id === 'autos' || p.id === 'electronics')) cityDemand *= 1.35; // Hillcrest loves big-ticket
@@ -148,7 +159,7 @@ export function simulateDay(s: GameState): void {
       });
       let playerWeight = 0;
       const storeWeights = stores.map(f => {
-        const w = weightOf(f.price, f.stockQuality, playerBrandAdj, p.elasticity, p.refPrice) * f.traffic;
+        const w = weightOf(f.price, f.stockQuality, playerBrandAdj, p.elasticity, p.refPrice) * f.traffic * (f.stockQty > 0 ? 1 : 0);
         playerWeight += w;
         return w;
       });
@@ -160,7 +171,7 @@ export function simulateDay(s: GameState): void {
       const cap = capacityOf(s, f);
       want = Math.min(want, cap);
       const sold = Math.floor(Math.min(want, f.stockQty));
-      f.lastSold = sold; f.lastShare = Math.round(share * 1000) / 10;
+      f.lastSold = sold; f.lastShare = cityDemand > 0 ? Math.round(sold / cityDemand * 1000) / 10 : 0;
       if (sold > 0) {
         const revenue = sold * f.price;
         const cogs = sold * f.stockCost;
@@ -168,7 +179,7 @@ export function simulateDay(s: GameState): void {
         f.soldTotal += sold; f.profitTotal += (revenue - cogs);
         f.lastProfit = revenue - cogs;
         s.cash += revenue;
-        daySales += revenue; dayCOGS += cogs; soldHere += sold;
+        daySales += revenue; dayCOGS += cogs; soldHere += sold; citySold += sold;
         if (sold >= 8) s.salePops.push({ facilityId: f.id, amount: revenue, units: sold });
         // loyalty grows when quality matches price
         const b = s.brand[p.id];
@@ -185,10 +196,11 @@ export function simulateDay(s: GameState): void {
         b.awareness = Math.min(100, b.awareness + adLvl * 0.55 * (1 + mediaCount * 0.18) + sold * 0.004);
       }
     });
+      aggSold += citySold; aggDemand += cityDemand;
     } // end city loop
     if (!s.productStats[p.id]) s.productStats[p.id] = { sold: 0, share: 0 };
     s.productStats[p.id].sold += soldHere;
-    s.productStats[p.id].share = aggTotalW > 0 ? Math.round(aggPlayerW / aggTotalW * 100) : 0;
+    s.productStats[p.id].share = aggDemand > 0 ? Math.round(aggSold / aggDemand * 100) : 0;
   });
 
   // brand decay & support agency awareness
@@ -287,7 +299,8 @@ function triggerEvent(s: GameState): void {
   } else if (roll < 0.72) {
     const raw = PRODUCTS.filter(p => p.tier === 'raw');
     const p = raw[Math.floor(Math.random() * raw.length)];
-    s.supplyFactor = 1.45; s.supplyLabel = p.name + ' shortage';
+    if (!s.supplyByProduct) s.supplyByProduct = {};
+    s.supplyByProduct[p.id] = 1.45; s.supplyLabel = p.name + ' shortage';
     s.notices.push({ text: '🚚 Supply shock: ' + p.name + ' wholesale prices +45% (own production is now gold).', kind: 'bad' });
   } else if (roll < 0.88) {
     const p = finished[Math.floor(Math.random() * finished.length)];
@@ -297,7 +310,7 @@ function triggerEvent(s: GameState): void {
     r.products[p.id].price *= 0.82;
     s.notices.push({ text: '⚔️ Price war! ' + r.name + ' slashed ' + p.name + ' prices. Your share may dip — respond or out-quality them.', kind: 'bad' });
   } else {
-    const p = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)];
+    const p = finished[Math.floor(Math.random() * finished.length)];
     s.trends[p.id] = { factor: 1.25, daysLeft: 20 };
     s.notices.push({ text: '📰 Local news: city loves ' + p.name + ' right now (+25%).', kind: 'good' });
   }
