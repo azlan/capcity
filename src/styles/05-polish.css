@@ -30,10 +30,10 @@ body { background: linear-gradient(180deg, #cfdef3 0, #eef1f6 300px); background
 .bmeta { color: var(--muted); font-size: 11.5px; }
 .bval { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
 .jumpbtns { display: flex; flex-wrap: wrap; gap: 6px; }
-.jumpbtns button { border: 1.5px solid #d5dbe8; background: #f4f6fa; border-radius: 999px; padding: 5px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; color: var(--ink); font-family: inherit; }
+.jumpbtns button { flex: 0 0 auto; border: 1.5px solid #d5dbe8; background: #f4f6fa; border-radius: 999px; padding: 5px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; color: var(--ink); font-family: inherit; white-space: nowrap; }
 .jumpbtns button:hover { background: var(--navy); color: #fff; border-color: var(--navy); }
 #sidebar { display: block; }
-#sidebar .card { margin-bottom: 14px; scroll-margin-top: 190px; }
+#sidebar .card { margin-bottom: 14px; scroll-margin-top: var(--jumpOffset, 262px); }
 
 /* Help modal */
 #helpModal { position: fixed; inset: 0; background: rgba(10,16,32,.65); display: flex; align-items: center; justify-content: center; z-index: 101; padding: 16px; }

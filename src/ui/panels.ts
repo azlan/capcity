@@ -168,6 +168,13 @@ export function renderAll() {
 }
 
 export function initPanels() {
+  const syncJumpOffset = () => {
+    const nav = $('jumpNav');
+    if (nav) document.documentElement.style.setProperty('--jumpOffset', (74 + nav.offsetHeight + 8) + 'px');
+  };
+  syncJumpOffset();
+  requestAnimationFrame(syncJumpOffset);
+  window.addEventListener('resize', syncJumpOffset);
   const bl = $('buildingsList');
   if (bl) bl.addEventListener('click', (ev: any) => {
     const b = (ev.target as any).closest('[data-goto]');
