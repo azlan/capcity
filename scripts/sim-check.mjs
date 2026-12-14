@@ -245,4 +245,23 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   console.log('16 land competition OK (' + before + ' -> ' + after + ' rival plots in 180d)');
 }
 
+// 17. Rival industry specialties: distinct + randomized per save, expansions stay mostly in-specialty
+{
+  for (let trial = 0; trial < 12; trial++) {
+    const s = S.createState();
+    const specs = s.rivals.map(r => r.specialty);
+    assert.strictEqual(new Set(specs).size, 3, 'specialties distinct: ' + specs.join(','));
+    specs.forEach(sp => assert(S.INDUSTRIES[sp], 'known industry ' + sp));
+  }
+  const s = S.createState();
+  for (let i = 0; i < 180; i++) S.simulateDay(s);
+  s.rivals.forEach(r => {
+    const stores = (r.facilities || []).filter(f => f.kind === 'store' && f.productId);
+    assert(stores.length >= 2, r.name + ' has stores');
+    const inSpec = stores.filter(f => S.INDUSTRIES[r.specialty].products.includes(f.productId)).length;
+    assert(inSpec / stores.length >= 0.6, r.name + ' specialty focus ' + inSpec + '/' + stores.length + ' (' + r.specialty + ')');
+  });
+  console.log('17 rival specialties OK (' + s.rivals.map(r => r.name + '=' + r.specialty).join(', ') + ')');
+}
+
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

@@ -93,6 +93,15 @@ export const CITIES: City[] = [
 ];
 export const RESERVABLE: Record<string, number> = { iron: 30000, copper: 22000, crude: 26000 };
 
+export interface Industry { label: string; emoji: string; products: string[] }
+export const INDUSTRIES: Record<string, Industry> = {
+  food: { label: 'Food', emoji: '🍞', products: ['bread', 'cheese', 'cake'] },
+  wood: { label: 'Wood & Furniture', emoji: '🪑', products: ['furniture'] },
+  apparel: { label: 'Apparel', emoji: '👕', products: ['apparel'] },
+  metal: { label: 'Metal & Autos', emoji: '🚗', products: ['tools', 'autos'] },
+  electronics: { label: 'Electronics', emoji: '📺', products: ['electronics'] },
+  toys: { label: 'Toys & Plastics', emoji: '🧸', products: ['toys'] },
+};
 export const UPGRADES: Record<string, { name: string; desc: string; baseCost: number; costMult: number; max: number }> = {
   capacity:   { name: 'Capacity', desc: '+35% output / sales throughput', baseCost: 16000, costMult: 1.8, max: 5 },
   quality:    { name: 'Quality (R&D)', desc: '+9 quality for what this makes/sells', baseCost: 18000, costMult: 1.9, max: 5 },

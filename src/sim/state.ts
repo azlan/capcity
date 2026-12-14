@@ -1,4 +1,4 @@
-import { PRODUCTS, P, ALL_BUILD, UPGRADES, RESERVABLE } from './data.js';
+import { PRODUCTS, P, ALL_BUILD, UPGRADES, RESERVABLE, INDUSTRIES } from './data.js';
 import { trafficAt, MAP_W, MAP_H } from './geo.js';
 import type { Product } from './data.js';
 
@@ -15,7 +15,7 @@ export interface Facility {
 export interface PoolSlot { qty: number; avgCost: number; quality: number; lastSource?: string }
 export interface RivalProductStats { price: number; quality: number; brand: number; strength: number }
 export interface RivalFacility { id: string; kind: string; type: string; productId: string | null; x: number; y: number; cityId: number; builtDay: number }
-export interface Rival { id: string; name: string; personality: string; emoji: string; color: string; products: Record<string, RivalProductStats>; sharesOut: number; sharesOwned: number; takenOver: boolean; price: number; prevPrice: number; sentiment: number; facilities: RivalFacility[]; cash: number }
+export interface Rival { id: string; name: string; personality: string; emoji: string; color: string; products: Record<string, RivalProductStats>; sharesOut: number; sharesOwned: number; takenOver: boolean; price: number; prevPrice: number; sentiment: number; facilities: RivalFacility[]; cash: number; specialty: string }
 export interface PlayerStock { sharesOut: number; ownedShares: number; price: number; prevPrice: number }
 export interface GameState {
   day: number; cash: number; debt: number; facilities: Facility[];
@@ -40,9 +40,9 @@ function rivalProduct(p: Product): RivalProductStats {
 }
 export function createState(): GameState {
   const rivals: Rival[] = [
-    { id: 'r1', name: 'Titan Goods Co.', personality: 'Price-cutter', emoji: '🦖', color: '#e4572e', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 17, prevPrice: 17, sentiment: 1, facilities: [], cash: 900000 },
-    { id: 'r2', name: 'Nova Products',   personality: 'Innovator',    emoji: '🚀', color: '#4c6ef5', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 23, prevPrice: 23, sentiment: 1, facilities: [], cash: 750000 },
-    { id: 'r3', name: 'OldMoney Ltd.',   personality: 'Monopolist',   emoji: '🎩', color: '#9775fa', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 29, prevPrice: 29, sentiment: 1, facilities: [], cash: 1100000 },
+    { id: 'r1', name: 'Titan Goods Co.', personality: 'Price-cutter', emoji: '🦖', color: '#e4572e', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 17, prevPrice: 17, sentiment: 1, facilities: [], cash: 900000, specialty: '' },
+    { id: 'r2', name: 'Nova Products',   personality: 'Innovator',    emoji: '🚀', color: '#4c6ef5', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 23, prevPrice: 23, sentiment: 1, facilities: [], cash: 750000, specialty: '' },
+    { id: 'r3', name: 'OldMoney Ltd.',   personality: 'Monopolist',   emoji: '🎩', color: '#9775fa', products: {}, sharesOut: 100000, sharesOwned: 0, takenOver: false, price: 29, prevPrice: 29, sentiment: 1, facilities: [], cash: 1100000, specialty: '' },
   ];
   PRODUCTS.filter(p => p.tier === 'finished').forEach(p => {
     rivals.forEach(r => { r.products[p.id] = rivalProduct(p); });
@@ -51,6 +51,11 @@ export function createState(): GameState {
     r.sharesOut = 100000; r.sharesOwned = 0; r.takenOver = false;
     r.price = 14 + i * 6 + Math.random() * 6; r.prevPrice = r.price; r.sentiment = 1;
   });
+  { // randomized distinct industry specialties for this save
+    const pool = Object.keys(INDUSTRIES);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    rivals.forEach((r, idx) => { r.specialty = pool[idx % pool.length]; });
+  }
   const seedCtx = { facilities: [], rivals } as unknown as GameState;
   seedRivalCity(seedCtx, 0);
   const pool = {};
@@ -120,16 +125,16 @@ export function seedRivalFacility(s: GameState, rival: Rival, cityId: number, ki
   return rf;
 }
 export function seedRivalCity(s: GameState, cityId: number): void {
-  const flagships = ['bread', 'electronics', 'apparel'];
-  const seconds = ['bread', 'cheese', 'furniture', 'apparel', 'electronics', 'toys', 'tools', 'cake'];
+  const fallbacks = ['bread', 'electronics', 'apparel'];
   (s.rivals || []).forEach((r, ri) => {
     if (r.takenOver) return;
     r.cash = (r.cash || 0) + 400000; // entry budget for the new city
-    const flagship = flagships[ri % flagships.length];
+    const spec = INDUSTRIES[r.specialty]?.products || [fallbacks[ri % fallbacks.length]];
+    const flagship = spec[0];
     seedRivalFacility(s, r, cityId, 'store', flagship);
     seedRivalFacility(s, r, cityId, 'factory', flagship);
     seedRivalFacility(s, r, cityId, 'primary', PRIMARY_FOR[flagship] || flagship);
-    seedRivalFacility(s, r, cityId, 'store', seconds[(ri * 2 + cityId) % seconds.length]);
+    seedRivalFacility(s, r, cityId, 'store', spec[1 % spec.length]);
   });
 }
 
@@ -235,6 +240,12 @@ export function ensurePhase2State(s: GameState): GameState {
     if (r.sharesOwned == null) r.sharesOwned = 0;
     if (!r.facilities) r.facilities = [];
     if (typeof r.cash !== 'number') r.cash = 750000;
+    if (!r.specialty || !INDUSTRIES[r.specialty]) {
+      const storeProd = (r.facilities || []).find(f => f.kind === 'store' && f.productId)?.productId;
+      const derived = storeProd ? Object.keys(INDUSTRIES).find(k => INDUSTRIES[k].products.includes(storeProd)) : undefined;
+      const used = new Set((s.rivals || []).filter(o => o !== r && o.specialty).map(o => o.specialty));
+      r.specialty = derived || Object.keys(INDUSTRIES).find(k => !used.has(k)) || 'food';
+    }
     if (r.sharesOwned > r.sharesOut) r.sharesOwned = r.sharesOut;
     if (!r.price) { r.price = 14 + i * 6; }
     if (!r.prevPrice) r.prevPrice = r.price;

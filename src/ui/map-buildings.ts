@@ -4,7 +4,7 @@ import type { Facility, RivalFacility } from '../sim/index.js';
 import { G } from './app-state.js';
 import { PROD_EMOJI, KIND_COLOR } from './format.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
-import { project, tileDiamond, polyFill, isoBox, faceQuad } from './iso.js';
+import { project, tileDiamond, polyFill, isoBox, faceQuad, fitScale, getZoom } from './iso.js';
 
 function buildingEmoji(f: Facility): string {
   const optEmoji = (S.ALL_BUILD.find(o => o.type === f.type && o.product === f.productId) || {}).emoji;
@@ -197,9 +197,9 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
   // label pill at the front vertex
   ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const shortType = ({ 'Apartment Building': 'Apartments', 'Office Building': 'Offices', 'Condo Development': 'Condos', 'Electronics Plant': 'Elect. Plant', 'Chemical Plant': 'Chem. Plant' } as Record<string, string>)[f.type] || f.type;
-  let lbl = shortType + (f.productId ? ' · ' + S.P[f.productId].name : '');
-  if (lbl.length > 15) lbl = lbl.slice(0, 14) + '…';
-  const lw = Math.min(84, ctx.measureText(lbl).width + 12);
+  let lbl = '⭐ ' + shortType + (f.productId ? ' · ' + S.P[f.productId].name : '');
+  if (lbl.length > 17) lbl = lbl.slice(0, 16) + '…';
+  const lw = Math.min(104, ctx.measureText(lbl).width + 12);
   ctx.fillStyle = 'rgba(18,24,38,.78)';
   roundRect(frontVert.x - lw / 2, frontVert.y + 1, lw, 13, 6); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.fillText(lbl, frontVert.x, frontVert.y + 8);
@@ -242,7 +242,7 @@ function shadeHex(hex: string, f: number): string {
   return 'rgb(' + r + ',' + g + ',' + b + ')';
 }
 /** Rival-owned facility: same iso language as player buildings, but in the rival's corporate colour. */
-export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, emoji: string, now: number): void {
+export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, emoji: string, rivalName: string, now: number): void {
   bindCtx(ctx);
   const { x, y } = rf;
   const c = project(x + 0.5, y + 0.5);
@@ -276,6 +276,9 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
       }
     }
     drawIcon(project(x + 0.84, y + 0.16).x, project(x + 0.84, y + 0.16).y - 8, 10, prodEmoji, 14);
+    const rs2 = fitScale() * getZoom();
+    ctx.font = Math.round(15 * rs2) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(emoji, c.x, c.y - 4); // company logo on the ground/roof
   } else {
     const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, rf.kind === 'store' ? 13 : 20, { top: shadeHex(color, 1.2), left: color, right: shadeHex(color, 0.72) });
     if (rf.kind === 'factory') {
@@ -283,12 +286,16 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
       polyFill(ctx, box.top.map(p => ({ x: tc.x + (p.x - tc.x) * 0.55, y: tc.y + (p.y - tc.y) * 0.55 })), 'rgba(255,255,255,.20)');
     }
     faceWindows(ctx, box.leftFace, 3, 1, x * 7 + y * 13);
+    const rs = fitScale() * getZoom();
+    ctx.font = Math.round(15 * rs) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(emoji, box.topCenter.x, box.topCenter.y + 1); // logo painted on the roof
     drawIcon(box.front.x, box.front.y - 10, 11, prodEmoji, 15);
   }
   ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  let lbl = emoji + ' ' + (rf.productId ? S.P[rf.productId].name : rf.type);
-  if (lbl.length > 14) lbl = lbl.slice(0, 13) + '…';
-  const lw = Math.min(84, ctx.measureText(lbl).width + 12);
+  const shortName = rivalName.split(' ')[0];
+  let lbl = shortName + ' · ' + (rf.productId ? S.P[rf.productId].name : rf.type);
+  if (lbl.length > 18) lbl = lbl.slice(0, 17) + '…';
+  const lw = Math.min(112, ctx.measureText(lbl).width + 12);
   ctx.fillStyle = 'rgba(18,24,38,.78)';
   roundRect(fv.x - lw / 2, fv.y + 1, lw, 13, 6); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.fillText(lbl, fv.x, fv.y + 8);

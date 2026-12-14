@@ -1,4 +1,4 @@
-import { PRODUCTS, P, ALL_BUILD, CITIES, WIN_NET_WORTH, LOAN_RATE } from './data.js';
+import { PRODUCTS, P, ALL_BUILD, CITIES, WIN_NET_WORTH, LOAN_RATE, INDUSTRIES } from './data.js';
 import { trafficAt, cityOf } from './geo.js';
 import { ensurePhase2State, facilityValue, netWorth, supportBonus, mediaBonus, capacityOf, qualityOf, seasonFactorFor, monthName, addToPool, takeFromPool, seedRivalFacility, PRIMARY_FOR } from './state.js';
 import { updateStocks } from './stocks.js';
@@ -281,10 +281,14 @@ export function simulateDay(s: GameState): void {
         const pattern: ('store' | 'factory' | 'primary')[] = ['store', 'factory', 'primary', 'store'];
         const kind = pattern[(r.facilities?.length || 0) % 4];
         const playerStores = s.facilities.filter(f => f.kind === 'store' && (f.cityId || 0) === cid).sort((a, b) => b.soldTotal - a.soldTotal);
-        const contest = playerStores[0]?.productId || ['bread', 'electronics', 'apparel'][ri % 3];
-        const product = kind === 'primary' ? (PRIMARY_FOR[contest] || contest) : contest;
+        const contest = playerStores[0]?.productId;
+        const specProducts = (r.specialty && INDUSTRIES[r.specialty]) ? INDUSTRIES[r.specialty].products : ['bread', 'electronics', 'apparel'].filter((_, ix) => ix === ri % 3);
+        const specialtyPick = specProducts[(r.facilities?.length || 0) % specProducts.length];
+        const chosen = (contest && Math.random() < 0.25) ? contest : specialtyPick; // mostly their industry, sometimes contest yours
+        const product = kind === 'primary' ? (PRIMARY_FOR[chosen] || chosen) : chosen;
         const opt = ALL_BUILD.find(o => o.kind === kind && o.product === product);
-        if (opt && r.cash >= opt.cost * 1.3) seedRivalFacility(s, r, cid, kind, product);
+        const cityCount = (r.facilities || []).filter(f => (f.cityId || 0) === cid).length;
+        if (opt && cityCount < 30 && r.cash >= opt.cost * 1.3) seedRivalFacility(s, r, cid, kind, product); // per-city cap keeps the land race from saturating the map over years
       }
     });
   }

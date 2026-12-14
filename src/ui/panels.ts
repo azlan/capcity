@@ -83,7 +83,7 @@ export function renderRivals() {
     const mine2 = G.game.facilities.filter(f => f.kind === 'store' && f.productId === focus.id);
     const myPrice = mine2.length ? mine2[0].price : fp.refPrice;
     return '<div class="rival"><span class="rn">' + r.emoji + ' ' + r.name + '</span> <span class="rp">· ' + r.personality + '</span>' +
-      '<br>On ' + fp.name + ': sells at <strong>' + fmtPrice(rp.price) + '</strong> (quality ' + Math.round(rp.quality) + ') — ' +
+      '<br>🎯 Specialty: ' + ((S.INDUSTRIES as any)[r.specialty]?.emoji || '🎲') + ' ' + ((S.INDUSTRIES as any)[r.specialty]?.label || 'General') + '<br>On ' + fp.name + ': sells at <strong>' + fmtPrice(rp.price) + '</strong> (quality ' + Math.round(rp.quality) + ') — ' +
       (rp.price < myPrice ? '<span style="color:var(--red);font-weight:700">cheaper than you!</span>' : '<span style="color:var(--green);font-weight:700">you are cheaper ✓</span>') +
       '<br><span class="rp">Brand strength ' + Math.round(rp.brand) + '/100</span></div>';
   }).join('') + '<p class="muted">Rivals adapt weekly: price-cutters undercut, innovators raise quality, monopolists muscle brand. Beat them with quality + brand, not just price.</p>';

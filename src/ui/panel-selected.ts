@@ -25,7 +25,7 @@ export function renderSelected() {
       const rf = rfEntry.fac;
       $('selTitle').textContent = rfEntry.r.emoji + ' ' + rfEntry.r.name + ' · ' + rf.type;
       const rp = rf.productId ? rfEntry.r.products[rf.productId] : null;
-      body.innerHTML = '<dl class="kv"><dt>Owner</dt><dd>' + rfEntry.r.emoji + ' ' + rfEntry.r.name + ' (' + rfEntry.r.personality + ')</dd>' +
+      body.innerHTML = '<dl class="kv"><dt>Owner</dt><dd>' + rfEntry.r.emoji + ' ' + rfEntry.r.name + ' (' + rfEntry.r.personality + ' · ' + ((S.INDUSTRIES as any)[rfEntry.r.specialty]?.label || 'General') + ')</dd>' +
         '<dt>Building</dt><dd>' + rf.type + (rf.productId ? ' · ' + S.P[rf.productId].name : '') + '</dd>' +
         '<dt>Built</dt><dd>Day ' + rf.builtDay + '</dd>' +
         (rp ? '<dt>Their price</dt><dd>' + fmtPrice(rp.price) + '/u</dd><dt>Their quality</dt><dd>' + Math.round(rp.quality) + '</dd>' : '') +

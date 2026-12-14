@@ -423,7 +423,7 @@ export function draw(now: number): void {
         const ri = RIVAL_TILES.findIndex(t => t.x === x && t.y === y);
         if (ri >= 0) drawRivalHQ(x, y, ri);
       }
-      if (rfEntry && !G.mineOnly) drawRivalBuilding(ctx, rfEntry.rf, rfEntry.rival.color, rfEntry.rival.emoji, now);
+      if (rfEntry && !G.mineOnly) drawRivalBuilding(ctx, rfEntry.rf, rfEntry.rival.color, rfEntry.rival.emoji, rfEntry.rival.name, now);
       if (f) drawBuilding(ctx, f, now);
     }
   }
