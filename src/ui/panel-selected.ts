@@ -1,6 +1,6 @@
 import * as S from '../sim/index.js';
 import { G } from './app-state.js';
-import { $, fmt$, fmtPrice, fmt, PROD_EMOJI } from './format.js';
+import { $, fmt$, fmtPrice, fmt, fmtCompact, PROD_EMOJI } from './format.js';
 import { toast } from './feedback.js';
 import { renderAll } from './panels.js';
 
@@ -135,7 +135,7 @@ export function renderSelected() {
     const dis = maxed || G.game.cash < cost;
     h += '<button class="upbtn" data-upgrade="' + k + '" ' + (dis ? 'disabled' : '') + '><span class="un">' + u.name + ' ' +
       '<span class="pips">' + pips(f.up[k], u.max) + '</span></span>' + u.desc + '<br>' +
-      '<span class="uc">' + (maxed ? 'MAX' : fmt$(cost)) + '</span></button>';
+      '<span class="uc">' + (maxed ? 'MAX' : fmtCompact(cost)) + '</span></button>';
   });
   h += '</div>';
   const anyAffordable = Object.keys(S.UPGRADES).some(k => { const c = S.upgradeCost(f, k); return isFinite(c) && G.game.cash >= c; });

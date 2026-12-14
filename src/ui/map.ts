@@ -430,6 +430,13 @@ function tryBuildAt(x: number, y: number): void {
   if (G.game.cash < opt.cost) cancelPlacing();
   renderAll();
 }
+export function goToFacility(f: { x: number; y: number }): void {
+  if (getZoom() < 1) setZoom(1, cssW / 2, cssH / 2);
+  const c = project(f.x + 0.5, f.y + 0.5);
+  const pan = getPan();
+  setPan(pan.x + (cssW / 2 - c.x), pan.y + (cssH / 2 - c.y));
+}
+
 export function cancelPlacing(): void {
   G.selectedBuildIdx = null;
   $('placeHint').classList.add('hidden');

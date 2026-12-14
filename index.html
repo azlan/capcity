@@ -63,6 +63,7 @@
       <div class="jumpbtns">
         <button data-jump="secGoals">🎯 Goals</button>
         <button data-jump="selectedCard">🔍 Selected</button>
+        <button data-jump="secBuildings">🏢 Buildings</button>
         <button data-jump="secBuild">🏗️ Build</button>
         <button data-jump="secMarket">📊 Market</button>
         <button data-jump="secStocks">📈 Stocks</button>
@@ -82,6 +83,11 @@
         <p class="muted">Click a building on the map to manage it, or pick a card below and click an empty plot to build.</p>
         <p>💡 Busy centre plots sell far more. Farms and factories can go anywhere cheaper — stores are where location counts.</p>
       </div>
+    </section>
+
+    <section class="card" id="secBuildings">
+      <h2>🏢 My Buildings <span id="buildingsCount" class="muted"></span></h2>
+      <div id="buildingsList"><p class="muted">No buildings yet — pick a card in Build below.</p></div>
     </section>
 
     <section class="card" id="secBuild">

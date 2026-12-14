@@ -1,8 +1,8 @@
 import * as S from '../sim/index.js';
 import { G } from './app-state.js';
-import { $, fmt$, fmtPrice, fmtStock, fmt, PROD_EMOJI } from './format.js';
+import { $, fmt$, fmtPrice, fmtStock, fmt, fmtCompact, PROD_EMOJI } from './format.js';
 import { toast } from './feedback.js';
-import { facilityAt, isRivalTile, rivalFacilityAt, canvas, cancelPlacing } from './map.js';
+import { facilityAt, isRivalTile, rivalFacilityAt, canvas, cancelPlacing, goToFacility } from './map.js';
 import { renderSelected } from './panel-selected.js';
 
 export function renderHeader() {
@@ -38,6 +38,31 @@ export function renderQuests() {
   ).join('');
 }
 
+export function renderBuildingsList() {
+  const list = $('buildingsList');
+  const countEl = $('buildingsCount');
+  if (!list) return;
+  const facs = [...G.game.facilities].sort((a, b) => ((a.cityId || 0) - (b.cityId || 0)) || a.type.localeCompare(b.type) || String(a.productId || '').localeCompare(String(b.productId || '')));
+  if (countEl) countEl.textContent = facs.length ? '(' + facs.length + ')' : '';
+  if (!facs.length) { list.innerHTML = '<p class="muted">No buildings yet — pick a card in Build below.</p>'; return; }
+  let h = '', lastCity = -1;
+  facs.forEach(f => {
+    const cid = f.cityId || 0;
+    if (cid !== lastCity) {
+      lastCity = cid;
+      const n = facs.filter(v => (v.cityId || 0) === cid).length;
+      h += '<div class="bgroup">' + S.CITIES[cid].emoji + ' ' + S.CITIES[cid].name + ' (' + n + ')</div>';
+    }
+    const prod = f.productId ? S.P[f.productId] : null;
+    const emoji = (S.ALL_BUILD.find(o => o.type === f.type && o.product === f.productId) || {}).emoji || '🏢';
+    const sel = f.id === G.selectedFacilityId ? ' sel' : '';
+    h += '<div class="brow' + sel + '"><span class="bname">' + emoji + ' ' + f.type + (prod ? ' · ' + prod.name : '') + '</span>' +
+      '<button class="mini-btn" data-goto="' + f.id + '">🎯 Go</button>' +
+      '<span class="bmeta">' + S.districtAt(f.x, f.y, cid) + ' · resale ' + fmtCompact(S.facilityValue(f) * 0.8) + '</span></div>';
+  });
+  list.innerHTML = h;
+}
+
 export function renderBuild() {
   const grid = $('buildGrid');
   let html = '';
@@ -45,7 +70,7 @@ export function renderBuild() {
     if (G.buildFilter !== 'all' && o.kind !== G.buildFilter) return;
     const afford = G.game.cash >= o.cost;
     html += '<button class="build-card' + (i === G.selectedBuildIdx ? ' selected' : '') + '" data-build="' + i + '">' +
-      '<span class="bc-cost">' + fmt$(o.cost) + '</span>' +
+      '<span class="bc-cost">' + fmtCompact(o.cost) + '</span>' +
       '<span class="bc-name">' + (o.emoji || '') + ' ' + o.type + (o.product ? ' · ' + S.P[o.product].name : '') + '</span>' +
       '<div class="bc-blurb">' + o.blurb + '</div>' +
       (o.kind === 'media' ? '<div class="bc-cap">📡 Reach ~' + fmt(o.capacity) + ' · earns ~' + fmt$(o.revenueBase!) + '/day</div>' :
@@ -139,10 +164,22 @@ export function renderStocks() {
 }
 
 export function renderAll() {
-  renderHeader(); renderQuests(); renderBuild(); renderSelected(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs();
+  renderHeader(); renderQuests(); renderBuild(); renderSelected(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList();
 }
 
 export function initPanels() {
+  const bl = $('buildingsList');
+  if (bl) bl.addEventListener('click', (ev: any) => {
+    const b = (ev.target as any).closest('[data-goto]');
+    if (!b) return;
+    const f = G.game.facilities.find(v => v.id === b.dataset.goto);
+    if (!f) return;
+    if ((f.cityId || 0) !== G.currentCity) G.currentCity = f.cityId || 0;
+    G.selectedFacilityId = f.id; G.selectedTile = null;
+    goToFacility(f);
+    renderAll();
+    document.getElementById('selectedCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   document.querySelectorAll('[data-jump]').forEach((b: any) => {
     b.addEventListener('click', () => {
       const el = document.getElementById(b.dataset.jump);
