@@ -14,8 +14,8 @@
 <body>
 <header id="topbar">
   <div class="brand"><span class="logo">🏙️</span><div><h1>CAPCITY</h1><p>Business empire tycoon</p></div></div>
-  <div class="stat"><label>Cash</label><strong id="stCash">$750,000</strong></div>
-  <div class="stat"><label>Net worth</label><strong id="stNW">$750,000</strong></div>
+  <div class="stat"><label>Cash</label><strong id="stCash">$7,500,000</strong></div>
+  <div class="stat"><label>Net worth</label><strong id="stNW">$7,500,000</strong></div>
   <div class="stat"><label>Profit / day</label><strong id="stProfit">—</strong></div>
   <div class="stat"><label>Sales / day</label><strong id="stSales">—</strong></div>
   <div class="stat"><label>Date</label><strong id="stDate">Jan Y1 · Day 1</strong></div>
@@ -132,25 +132,30 @@
   <div class="modal-box help-box">
     <h2>📖 How to Play</h2>
     <h3>🎯 Goal</h3>
-    <p>Grow your company to <strong>$5M net worth</strong> (cash + buildings + inventory − debt). Go bankrupt (cash below −$50k) and it's game over. Full manual: <code>MANUAL.md</code> in the project folder.</p>
+    <p>Grow your company to <strong>$250M net worth</strong> (your ownership share of company equity + rival shares you hold). Go bankrupt (cash below −$500k) and it's game over — unless you take the bailout. You start with $7.5M and one free suburban plot. Full manual: <code>MANUAL.md</code> in the project folder.</p>
     <h3>🖱️ Controls</h3>
     <table>
       <tr><td><strong>Left-click building</strong></td><td>Select / manage it</td></tr>
       <tr><td><strong>Left-click empty plot</strong></td><td>See district &amp; foot traffic</td></tr>
       <tr><td><strong>Right-click / Esc</strong></td><td>Cancel placing, or deselect</td></tr>
+      <tr><td><strong>Hover a plot while placing</strong></td><td>See land price, traffic &amp; build verdict</td></tr>
+      <tr><td><strong>Mouse wheel / + − buttons</strong></td><td>Zoom to pointer / centre (max 400%)</td></tr>
+      <tr><td><strong>Drag map</strong></td><td>Pan the camera</td></tr>
+      <tr><td><strong>🎯 Go (My Buildings list)</strong></td><td>Jump to that building at 400% zoom</td></tr>
+      <tr><td><strong>👁 Mine only</strong></td><td>Hide rivals' buildings (zoom dock)</td></tr>
       <tr><td><strong>Space</strong></td><td>Pause / resume</td></tr>
       <tr><td><strong>0 1 2 3</strong></td><td>Game speed (0 = pause)</td></tr>
     </table>
     <h3>🏗️ Build &amp; sell</h3>
-    <p>Pick a card in <strong>Build</strong>, then click an empty plot. Stores earn most in busy centre plots; farms/factories/mines can go anywhere — save the centre for shops. To sell a building: select it, scroll to the red <strong>Sell</strong> button at the bottom of its panel.</p>
+    <p>Pick a card in <strong>Build</strong>, then click an empty plot. Stores earn most in busy centre plots; farms/factories/mines can go anywhere — save the centre for shops. To sell a building: select it, scroll to the red <strong>Sell</strong> button at the bottom of its panel. Land is priced by foot traffic (suburbs ~$84K to prime centre ~$2M; occupied plots need a buyout up to ~9×) — grab prime land early, rivals claim plots too.</p>
     <h3>🔗 Supply chains</h3>
     <p>Farms/mines → factories → stores. Your factory pulls from your own warehouse first (cheapest), then the wholesale market if enabled. Owning the whole chain (“vertical integration”) is where the big margins are. Quick-start builds a whole Bread chain in the city you're viewing.</p>
     <h3>🏷️ Making money</h3>
-    <p>Sales depend on <strong>price, quality (R&amp;D), brand (advertising), location traffic</strong> and share vs. 3 rival corporations. Use the 🏪 price slider per store, upgrade buildings (or hit <strong>Upgrade All</strong>), buy per-product <strong>Research</strong> in Market shares, and borrow with <strong>Loans</strong> to expand faster.</p>
+    <p>Sales depend on <strong>price, quality (R&amp;D), brand (advertising), location traffic</strong> and share vs. 3 rival corporations. Use the 🏪 price slider per store, upgrade buildings (or hit <strong>Upgrade All</strong>), start per-product <strong>Research</strong> in Market shares (30/60/90 days per level, paid upfront), and borrow with <strong>Loans</strong> (top bar, 9%/year) to expand faster.</p>
     <h3>🌆 Bigger game</h3>
-    <p>Unlock <strong>Portside</strong> ($150k, cheap imports) and <strong>Hillcrest</strong> ($300k, rich shoppers) from the city tabs. Own media (daily ad income + brand boost), rent out property, trade <strong>stocks</strong> — own 50%+ of a rival to launch a hostile takeover.</p>
+    <p>Unlock <strong>Portside</strong> ($1.5M, cheap imports) and <strong>Hillcrest</strong> ($3M, rich shoppers) from the city tabs. Own media (daily ad income + brand boost), rent out property, trade <strong>stocks</strong> — own 50%+ of a rival to launch a hostile takeover.</p>
     <h3>💾 Saving</h3>
-    <p>Autosaves every 10 days in your browser; 💾 Save anytime, ↺ Reset for a new company.</p>
+    <p>Saved in your browser's local storage: periodic autosave (at most ~1/min) plus saves on F5/tab close, so reloading never loses progress. 💾 Save anytime, ↺ Reset for a new company.</p>
     <div class="modal-btns"><button id="btnHelpClose" class="btn gold">Close</button></div>
   </div>
 </div>

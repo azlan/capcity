@@ -1,6 +1,6 @@
 # CAPCITY — Manual
 
-A business-empire tycoon. Build supply chains, outsell rival corporations, and grow your company to **$250M net worth**. Go bankrupt (cash below −$50k) and it's game over.
+A business-empire tycoon. Build supply chains, outsell rival corporations, and grow your company to **$250M net worth**. Go bankrupt (cash below −$500k) and it's game over (with a bailout option).
 
 > In-game shortcut version: click **❓ Help** in the top bar.
 
@@ -26,6 +26,12 @@ Open http://localhost:8000 (it must be served over http — ES modules don't loa
 | Pick a card in **Build**, then left-click a plot | Build there (ghost preview shows on hover) |
 | **Right-click** or **Esc** while placing | Cancel placing |
 | **Right-click** or **Esc** when nothing is being placed | Deselect the current building/plot |
+| Hover a plot while placing | See its land price, buyout cost and build verdict in the sidebar |
+| **Mouse wheel** / **+ −** buttons | Zoom to pointer / centre (max 400%) |
+| Drag the map | Pan the camera |
+| **🎯 Go** (My Buildings list) | Jump to that building at 400% zoom, select it, and scroll to its panel |
+| **👁 Mine only** (zoom dock) | Hide rivals' buildings |
+| **🧭 Jump to** buttons / **🏢 Buildings** | Scroll the sidebar to that section / your building list |
 | **Space** | Pause / resume |
 | **0 / 1 / 2 / 3** | Game speed (0 = pause, 3 = fastest) |
 | Price slider (in a store's panel) | Set that store's selling price |
@@ -33,7 +39,7 @@ Open http://localhost:8000 (it must be served over http — ES modules don't loa
 ## Goal & quests
 
 - **Win:** reach **$5,000,000 net worth** (cash + buildings + inventory − debt).
-- **Lose:** cash drops below −$50,000 (bankruptcy).
+- **Lose:** cash drops below −$500,000 (bankruptcy — the end modal offers a bailout back to $0).
 - The **🎯 Next goal** card (top of the sidebar) tracks quest milestones — each pays a cash reward. After winning you can keep playing in sandbox mode.
 
 ## Buildings & supply chains
@@ -88,8 +94,8 @@ Unlock more cities from the tabs above the map:
 | City | Unlock | Traits |
 |---|---|---|
 | Capital City | — | Balanced; full-strength rivals |
-| Portside ⚓ | $150k | Imports 15% cheaper, rivals weaker, 6% shipping on supplies |
-| Hillcrest 🌄 | $300k | +25% shopper demand (loves Autos/Electronics), imports pricier, 12% shipping |
+| Portside ⚓ | $1.5M | Imports 15% cheaper, rivals weaker, 6% shipping on supplies |
+| Hillcrest 🌄 | $3M | +25% shopper demand (loves Autos/Electronics), imports pricier, 12% shipping |
 
 Factories/stores in non-HQ cities pay shipping on inter-city supplies; brands and demand are per-city. **Quick-start builds in whichever city you're viewing.**
 
@@ -99,7 +105,7 @@ The news ticker drives strategy: demand trends (+45% for a product), booms/reces
 
 ## Saving
 
-Autosaves every 10 game days to your browser's local storage, plus 💾 Save on demand and ↺ Reset for a fresh company. Saves are per-browser-origin — serving on a different port/host starts a new save slot.
+Autosaves periodically (at most ~once per real minute, to limit SSD writes) and on F5/tab close — so a casual reload never loses progress — plus 💾 Save on demand and ↺ Reset for a fresh company. Saves are per-browser-origin — serving on a different port/host starts a new save slot.
 
 ## Beginner tips
 

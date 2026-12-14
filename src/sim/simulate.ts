@@ -393,7 +393,7 @@ export function questList(s: GameState): Quest[] {
     { id: 'q7b', text: '⭐ Buy a rival’s shares (Stocks panel)', done: (s.rivals || []).some(r => r.sharesOwned > 0 || r.takenOver) },
     { id: 'q7c', text: '⭐ Research any product to Lv1 (Market panel)', done: Object.values(s.tech || {}).some(v => v >= 1) },
     { id: 'q7d', text: '⭐ Own a Media outlet or Property building', done: s.facilities.some(f => f.kind === 'media' || f.kind === 'realestate') },
-    { id: 'q7e', text: '⭐ Expand to Portside ($150k) or Hillcrest ($300k)', done: (s.citiesUnlocked || 1) > 1 },
+    { id: 'q7e', text: '⭐ Expand to Portside ($1.5M) or Hillcrest ($3M)', done: (s.citiesUnlocked || 1) > 1 },
     { id: 'q8', text: '🏆 WIN: Net worth $250M' + (s.won ? ' — done!' : ''), done: s.won, final: true },
   ];
 }
