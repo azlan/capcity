@@ -208,10 +208,10 @@ $('stocksList').addEventListener('click', ev => {
 });
 }
 
-export function findEmptyTile(prefer) {
+export function findEmptyTile(prefer: any, exclude?: Set<string>) {
   const empties: { x: number; y: number }[] = [];
   for (let y = 0; y < S.MAP_H; y++) for (let x = 0; x < S.MAP_W; x++) {
-    if (!facilityAt(x, y) && !rivalFacilityAt(x, y) && !isRivalTile(x, y)) empties.push({ x, y });
+    if (!facilityAt(x, y) && !rivalFacilityAt(x, y) && !isRivalTile(x, y) && !(exclude && exclude.has(x + ',' + y))) empties.push({ x, y });
   }
   if (!empties.length) return null;
   if (prefer === 'busy') empties.sort((a, b) => S.trafficAt(b.x, b.y, G.currentCity) - S.trafficAt(a.x, a.y, G.currentCity));
@@ -226,12 +226,34 @@ $('btnQuick').addEventListener('click', () => {
     { type: 'Bakery', product: 'bread', where: 'quiet' },
     { type: 'Store', product: 'bread', where: 'busy' },
   ];
-  let last: any = null, failed = 0;
-  plan.forEach(step => {
+  // Preflight: pick all plots first (reserving them) and total buildings + land.
+  // If anything is unaffordable/unavailable, warn and build NOTHING (atomic package).
+  const reserved = new Set<string>();
+  const picks: { idx: number; x: number; y: number; landCost: number }[] = [];
+  let buildingTotal = 0, landTotal = 0;
+  for (const step of plan) {
     const idx = S.ALL_BUILD.findIndex(o => o.type === step.type && o.product === step.product);
-    const tile = findEmptyTile(step.where);
-    if (!tile) { failed++; return; }
-    const res = S.buildFacility(G.game, idx, tile.x, tile.y, G.currentCity);
+    const tile = idx >= 0 ? findEmptyTile(step.where, reserved) : null;
+    if (!tile || idx < 0) {
+      toast('⚠️ Quick-start cancelled: not enough free plots in ' + S.CITIES[G.currentCity].name + '. Nothing was built.', 'bad');
+      return;
+    }
+    reserved.add(tile.x + ',' + tile.y);
+    const owned = (G.game.ownedLand || []).some(o => (o.cityId || 0) === G.currentCity && o.x === tile.x && o.y === tile.y);
+    const neutral = (G.game.neutrals || []).some(n => (n.cityId || 0) === G.currentCity && n.x === tile.x && n.y === tile.y);
+    const landCost = owned ? 0 : S.landPrice(tile.x, tile.y, G.currentCity) * (neutral ? S.LAND_BUYOUT_MULT : 1);
+    picks.push({ idx, x: tile.x, y: tile.y, landCost });
+    buildingTotal += S.ALL_BUILD[idx].cost;
+    landTotal += landCost;
+  }
+  const totalCost = buildingTotal + landTotal;
+  if (G.game.cash < totalCost) {
+    toast('⚠️ Quick-start needs $' + Math.round(totalCost).toLocaleString() + ' total ($' + buildingTotal.toLocaleString() + ' buildings + $' + Math.round(landTotal).toLocaleString() + ' land) — you have ' + fmt$(G.game.cash) + '. Nothing was built.', 'bad');
+    return;
+  }
+  let last: any = null, failed = 0;
+  picks.forEach(p => {
+    const res = S.buildFacility(G.game, p.idx, p.x, p.y, G.currentCity);
     if (res.ok) last = res.facility; else failed++;
   });
   if (last) { G.selectedFacilityId = last.id; toast('⚡ Bread chain built in ' + S.CITIES[G.currentCity].name + ': 🌾 Farm → 🏭 Flour → 🍞 Bakery → 🏪 Store in the centre. Watch it sell!', 'good'); }
