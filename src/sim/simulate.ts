@@ -23,7 +23,7 @@ function dailyJitter(spread: number): number {
   return 1 + ((Math.random() + Math.random() + Math.random()) / 3 - 0.5) * 2 * spread;
 }
 // Mon..Sun retail footfall (average exactly 1.0): quiet Mondays, strong Saturdays.
-const WEEKDAY_RETAIL = [0.90, 0.94, 0.98, 1.00, 1.05, 1.16, 0.97];
+const WEEKDAY_RETAIL = [0.95, 0.97, 0.99, 1.00, 1.03, 1.08, 0.98]; // Mon..Sun, average 1.0 — gentle weekly rhythm
 
 export function simulateDay(s: GameState): void {
   if (s.gameOver) return;
@@ -57,7 +57,7 @@ export function simulateDay(s: GameState): void {
   // ---- 1. Primary production ----
   s.facilities.filter(f => f.kind === 'primary').forEach(f => {
     const cap = capacityOf(s, f);
-    let qty = cap * seasonFactorFor(f.productId!, s.day) * (1 + 0.06 * f.up.automation) * dailyJitter(0.15); // weather / yield variation
+    let qty = cap * seasonFactorFor(f.productId!, s.day) * (1 + 0.06 * f.up.automation) * dailyJitter(0.07); // weather / yield variation
     if (typeof f.reserve === 'number' && isFinite(f.reserve)) {
       qty = Math.min(qty, f.reserve);
       f.reserve -= qty;
@@ -78,7 +78,7 @@ export function simulateDay(s: GameState): void {
   // ---- 2. Factories ----
   s.facilities.filter(f => f.kind === 'factory').forEach(f => {
     const p = P[f.productId!];
-    const want = capacityOf(s, f) * dailyJitter(0.12); // daily run-rate (staffing, downtime, rush orders)
+    const want = capacityOf(s, f) * dailyJitter(0.06); // daily run-rate (staffing, downtime, rush orders)
     // how much can we make from pool + (optionally) market?
     let limiting = want, inputCostTotal = 0, inputQualitySum = 0, inputQtySum = 0, bought = 0;
     Object.keys(p.recipe!.inputs).forEach(inp => {
@@ -169,7 +169,7 @@ export function simulateDay(s: GameState): void {
       if (cid === 2 && (p.id === 'autos' || p.id === 'electronics')) cityDemand *= 1.35; // Hillcrest loves big-ticket
       if (s.trends[p.id]) cityDemand *= s.trends[p.id].factor;
       cityDemand *= 1 + (s.day - 1) * 0.0004; // slow city growth
-      cityDemand *= WEEKDAY_RETAIL[weekday] * dailyJitter(0.22); // weekly rhythm + daily market shock
+      cityDemand *= WEEKDAY_RETAIL[weekday] * dailyJitter(0.10); // weekly rhythm + daily market shock
       let rivalWeight = 0;
       s.rivals.forEach(r => {
         if (r.takenOver) return;
@@ -188,8 +188,8 @@ export function simulateDay(s: GameState): void {
       aggPlayerW += playerWeight; aggTotalW += totalW;
     stores.forEach((f, i) => {
       const share = totalW > 0 ? storeWeights[i] / totalW : 0;
-      let want = cityDemand * share * dailyJitter(0.08); // per-store footfall / conversion today
-      const cap = capacityOf(s, f) * dailyJitter(0.10); // effective throughput varies (staffing, queues, deliveries)
+      let want = cityDemand * share * dailyJitter(0.04); // per-store footfall / conversion today
+      const cap = capacityOf(s, f) * dailyJitter(0.05); // effective throughput varies (staffing, queues, deliveries)
       want = Math.min(want, cap);
       const sold = Math.floor(Math.min(want, f.stockQty));
       f.lastSold = sold; f.lastShare = cityDemand > 0 ? Math.round(sold / cityDemand * 1000) / 10 : 0;
@@ -254,7 +254,7 @@ export function simulateDay(s: GameState): void {
   s.facilities.forEach(f => {
     const opt = ALL_BUILD.find(o => o.type === f.type && o.product === f.productId!);
     let u = opt ? opt.upkeep : 100;
-    u *= (1 + 0.12 * (f.up.capacity + f.up.quality + f.up.automation)) * dailyJitter(0.08); // utilities, repairs and overtime vary day to day
+    u *= (1 + 0.12 * (f.up.capacity + f.up.quality + f.up.automation)) * dailyJitter(0.04); // utilities, repairs and overtime vary day to day
     u += f.up.advertising * 110; // ad spend
     upkeep += u;
   });
@@ -333,13 +333,13 @@ function triggerEvent(s: GameState): void {
   const roll = Math.random();
   if (roll < 0.30) {
     const p = finished[Math.floor(Math.random() * finished.length)];
-    s.trends[p.id] = { factor: 1.45, daysLeft: 25 };
-    s.notices.push({ text: '📈 Trend alert: ' + p.name + ' demand is SURGING (+45% for ~25 days). Stock up!', kind: 'good' });
+    s.trends[p.id] = { factor: 1.30, daysLeft: 25 };
+    s.notices.push({ text: '📈 Trend alert: ' + p.name + ' demand is SURGING (+30% for ~25 days). Stock up!', kind: 'good' });
   } else if (roll < 0.50) {
     const boom = Math.random() < 0.5;
-    s.macro = boom ? 1.22 : 0.82;
+    s.macro = boom ? 1.12 : 0.90;
     s.macroLabel = boom ? 'Consumer boom!' : 'Recession bites…';
-    s.notices.push({ text: boom ? '🎉 Consumer boom! Spending +22% across the city.' : '🌧️ Recession: consumer spending −18%. Cut prices or ride it out.', kind: boom ? 'good' : 'bad' });
+    s.notices.push({ text: boom ? '🎉 Consumer boom! Spending +12% across the city.' : '🌧️ Recession: consumer spending −10%. Cut prices or ride it out.', kind: boom ? 'good' : 'bad' });
   } else if (roll < 0.72) {
     const raw = PRODUCTS.filter(p => p.tier === 'raw');
     const p = raw[Math.floor(Math.random() * raw.length)];
@@ -355,8 +355,8 @@ function triggerEvent(s: GameState): void {
     s.notices.push({ text: '⚔️ Price war! ' + r.name + ' slashed ' + p.name + ' prices. Your share may dip — respond or out-quality them.', kind: 'bad' });
   } else {
     const p = finished[Math.floor(Math.random() * finished.length)];
-    s.trends[p.id] = { factor: 1.25, daysLeft: 20 };
-    s.notices.push({ text: '📰 Local news: city loves ' + p.name + ' right now (+25%).', kind: 'good' });
+    s.trends[p.id] = { factor: 1.15, daysLeft: 20 };
+    s.notices.push({ text: '📰 Local news: city loves ' + p.name + ' right now (+15%).', kind: 'good' });
   }
 }
 

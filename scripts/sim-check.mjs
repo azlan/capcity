@@ -344,7 +344,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
     if (i >= 5) salesSeries.push(s.stats.lastDaySales);
   }
   const distinct = new Set(salesSeries).size;
-  const spreadOK = Math.max(...salesSeries) > Math.min(...salesSeries) * 1.12;
+  const spreadOK = Math.max(...salesSeries) > Math.min(...salesSeries) * 1.05; // damped variance: ~±5% band, still clearly non-constant
   assert(distinct >= 8, 'daily sales should take many values, got ' + distinct + ': ' + salesSeries.join(','));
   assert(spreadOK, 'daily sales spread too flat: min ' + Math.min(...salesSeries) + ' max ' + Math.max(...salesSeries));
   console.log('20 daily variation OK (distinct ' + distinct + '/37 days, min $' + Math.min(...salesSeries).toLocaleString() + ', max $' + Math.max(...salesSeries).toLocaleString() + ')');
