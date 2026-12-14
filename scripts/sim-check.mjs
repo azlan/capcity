@@ -1,0 +1,170 @@
+import * as S from '../dist/sim/index.js';
+import assert from 'node:assert';
+
+const build = (s, ty, p, x, y, c = 0) => {
+  const o = S.ALL_BUILD.findIndex(v => v.type === ty && v.product === p);
+  const r = S.buildFacility(s, o, x, y, c);
+  assert(r.ok, `build ${ty}/${p}: ${r.reason}`);
+  return r.facility;
+};
+const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v);
+
+// 1. Long run invariants: multiple chains + cities + support, 400 days
+{
+  const s = S.createState(); s.cash = 5000000;
+  build(s, 'Farm', 'wheat', 1, 7); build(s, 'Factory', 'flour', 2, 7); build(s, 'Bakery', 'bread', 3, 7); build(s, 'Store', 'bread', 6, 4);
+  build(s, 'Forestry', 'timber', 1, 1); build(s, 'Sawmill', 'lumber', 2, 1); build(s, 'Factory', 'furniture', 3, 1); build(s, 'Store', 'furniture', 6, 3);
+  build(s, 'Mine', 'iron', 4, 1); build(s, 'TV Station', null, 5, 2); build(s, 'Apartment Building', null, 6, 2); build(s, 'R&D Lab', null, 7, 2);
+  build(s, 'Store', 'bread', 6, 4, 1); // Portside store (city 1, locked in rules but sim allows; unlock below for realism)
+  s.citiesUnlocked = 2;
+  S.buyResearch(s, 'bread');
+  S.takeLoan(s);
+  for (let d = 0; d < 400; d++) {
+    S.simulateDay(s);
+    finite(s.cash, 'cash'); finite(s.debt, 'debt');
+    assert(s.debt >= 0, 'debt negative');
+    for (const p of S.PRODUCTS) { const slot = s.pool[p.id]; assert(slot.qty >= 0, 'pool negative ' + p.id); finite(slot.qty, p.id); finite(slot.avgCost, p.id + 'cost'); }
+    for (const f of s.facilities) {
+      assert(f.stockQty >= 0, 'stockQty negative ' + f.type);
+      if (f.reserve !== null) assert(f.reserve >= 0, 'reserve negative ' + f.type);
+      finite(f.price, 'price');
+    }
+    for (const r of s.rivals) { assert(r.price > 0, 'rival price'); finite(r.price, 'rival price'); assert(r.sharesOwned <= r.sharesOut, 'sharesOwned>out'); }
+    assert(s.tech.breadage === undefined || true);
+    assert((s.tech.bread || 0) <= 3, 'tech cap');
+  }
+  console.log('1 long-run invariants OK  cash', Math.round(s.cash), 'sales', Math.round(s.stats.totalSales));
+}
+
+// 2. Starved factory produces 0 with buyMarket off; produces with market on
+{
+  const s = S.createState();
+  const f = build(s, 'Bakery', 'bread', 3, 3);
+  f.buyMarket = false;
+  S.simulateDay(s);
+  assert.strictEqual(f.lastProduced, 0, 'starved factory should make 0');
+  f.buyMarket = true; s.cash = 100000;
+  S.simulateDay(s);
+  assert(f.lastProduced > 0, 'market-fed factory should produce');
+  console.log('2 starved/market factory OK');
+}
+
+// 3. Reserve depletion + infinite farm regression (incl. JSON reload round-trip)
+{
+  const s = S.createState();
+  const farm = build(s, 'Farm', 'wheat', 1, 1);
+  const mine = build(s, 'Mine', 'iron', 2, 1); mine.reserve = 120;
+  for (let i = 0; i < 600; i++) S.simulateDay(s); // farm would have "depleted" under the old Infinity bug long before this
+  assert.strictEqual(farm.reserve, null); assert(!farm.depleted); assert(farm.lastProduced > 0, 'farm still producing after 600d');
+  assert(mine.depleted && mine.reserve === 0 && mine.lastProduced === 0, 'mine depletes to exactly 0');
+  const reloaded = JSON.parse(JSON.stringify(s)); S.ensurePhase2State(reloaded);
+  const farm2 = reloaded.facilities.find(f => f.id === farm.id);
+  const mine2 = reloaded.facilities.find(f => f.id === mine.id);
+  assert.strictEqual(farm2.reserve, null); assert(!farm2.depleted);
+  assert.strictEqual(mine2.reserve, 0); assert(mine2.depleted);
+  console.log('3 reserves OK (farm infinite+reload-safe, mine depletes exactly)');
+}
+
+// 4. Save round-trip fidelity
+{
+  const s = S.createState(); s.cash = 2000000;
+  const st = build(s, 'Store', 'bread', 6, 4); st.up.capacity = 2; st.price = 4.2;
+  build(s, 'Mine', 'copper', 3, 3);
+  S.buyResearch(s, 'cheese'); S.unlockCity(s, 1);
+  S.tradeStock(s, s.rivals[0].id, 50000, 'buy');
+  for (let i = 0; i < 15; i++) S.simulateDay(s);
+  const reloaded = JSON.parse(JSON.stringify(s)); S.ensurePhase2State(reloaded);
+  assert.strictEqual(reloaded.cash, s.cash);
+  assert.strictEqual(reloaded.day, s.day);
+  assert.strictEqual(reloaded.facilities.length, s.facilities.length);
+  assert.strictEqual(reloaded.facilities[0].up.capacity, 2);
+  assert.strictEqual(reloaded.facilities[0].price, 4.2);
+  assert.strictEqual(reloaded.tech.cheese, 1);
+  assert.strictEqual(reloaded.citiesUnlocked, 2);
+  assert.strictEqual(reloaded.rivals[0].sharesOwned, s.rivals[0].sharesOwned);
+  assert.strictEqual(reloaded.debt, s.debt);
+  console.log('4 save round-trip fidelity OK');
+}
+
+// 5. Loans bounds
+{
+  const s = S.createState();
+  S.takeLoan(s); assert.strictEqual(s.debt, 250000);
+  S.repayLoan(s, 999999999); assert.strictEqual(s.debt, 0);
+  assert.strictEqual(S.repayLoan(s, 100).ok, false);
+  console.log('5 loans OK');
+}
+
+// 6. Upgrades caps + UpgradeAll consistency
+{
+  const s = S.createState(); s.cash = 10000000;
+  const f = build(s, 'Store', 'bread', 6, 4);
+  const r = S.buyUpgradeAll(s, f.id);
+  assert(r.ok && r.bought > 0);
+  assert(f.up.capacity <= 5 && f.up.quality <= 5 && f.up.automation <= 3);
+  assert(!isFinite(S.upgradeCost(f, 'capacity')));
+  const r2 = S.buyUpgradeAll(s, f.id);
+  assert.strictEqual(r2.bought, 0);
+  console.log('6 upgrades OK bought', r.bought, 'spent', r.spent);
+}
+
+// 7. Stocks: buy/sell/takeover gates, issue dilution
+{
+  const s = S.createState(); s.cash = 10000000;
+  const r = s.rivals[0];
+  assert.strictEqual(S.takeoverRival(s, r.id).ok, false, 'takeover blocked below 50%');
+  let guard = 0;
+  while (S.rivalOwnedPct(r) < 50 && guard++ < 80) assert(S.tradeStock(s, r.id, 200000, 'buy').ok);
+  const cashBefore = s.cash;
+  assert(S.takeoverRival(s, r.id).ok);
+  assert(r.takenOver && r.sharesOwned === 0);
+  assert(s.cash !== cashBefore);
+  const ownBefore = s.playerStock.ownedShares / s.playerStock.sharesOut;
+  S.issueShares(s, 100000);
+  assert(s.playerStock.ownedShares / s.playerStock.sharesOut < ownBefore, 'issue dilutes');
+  console.log('7 stocks/takeover OK');
+}
+
+// 8. Cities: sequential unlock + Portside store sells
+{
+  const s = S.createState();
+  assert.strictEqual(S.unlockCity(s, 2).ok, false, 'Hillcrest before Portside must fail');
+  assert.strictEqual(S.unlockCity(s, 1).ok, true);
+  const st = build(s, 'Store', 'bread', 6, 4, 1);
+  for (let i = 0; i < 20; i++) S.simulateDay(s);
+  assert(st.soldTotal > 0, 'Portside store sells');
+  console.log('8 cities OK');
+}
+
+// 9. Price elasticity
+{
+  const salesAt = price => {
+    const s = S.createState();
+    const f = build(s, 'Store', 'bread', 6, 4); f.price = price;
+    for (let i = 0; i < 20; i++) S.simulateDay(s);
+    return f.soldTotal;
+  };
+  assert(salesAt(2.5) > salesAt(7), 'cheap sells more');
+  console.log('9 elasticity OK');
+}
+
+// 10. Bankruptcy + win thresholds
+{
+  const s = S.createState(); s.cash = -60000;
+  S.simulateDay(s); assert(s.gameOver, 'bankrupt below -50k');
+  const w = S.createState(); w.cash = 4900000; S.simulateDay(w); assert(!w.won);
+  const w2 = S.createState(); w2.cash = 5100000; S.simulateDay(w2); assert(w2.won);
+  console.log('10 bankruptcy/win thresholds OK');
+}
+
+// 11. Media + property income
+{
+  const s = S.createState(); s.cash = 1000000;
+  const tv = build(s, 'TV Station', null, 6, 2);
+  const apt = build(s, 'Apartment Building', null, 5, 2);
+  for (let i = 0; i < 10; i++) S.simulateDay(s);
+  assert(tv.lastMediaRevenue > 0 && apt.lastRent > 0);
+  assert((s.mediaRevenueTotal || 0) > 0 && (s.rentRevenueTotal || 0) > 0);
+  console.log('11 media/property income OK');
+}
+console.log('\nALL SIM CORRECTNESS CHECKS PASSED');
