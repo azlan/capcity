@@ -57,8 +57,8 @@ export function renderBuildingsList() {
     const emoji = (S.ALL_BUILD.find(o => o.type === f.type && o.product === f.productId) || {}).emoji || '🏢';
     const sel = f.id === G.selectedFacilityId ? ' sel' : '';
     h += '<div class="brow' + sel + '"><span class="bname">' + emoji + ' ' + f.type + (prod ? ' · ' + prod.name : '') + '</span>' +
-      '<button class="mini-btn" data-goto="' + f.id + '">🎯 Go</button>' +
-      '<span class="bmeta">' + S.districtAt(f.x, f.y, cid) + ' · resale ' + fmtCompact(S.facilityValue(f) * 0.8) + '</span></div>';
+      '<span class="bmeta">' + S.districtAt(f.x, f.y, cid) + ' · resale ' + fmtCompact(S.facilityValue(f) * 0.8) + '</span>' +
+      '<button class="mini-btn" data-goto="' + f.id + '">🎯 Go</button></div>';
   });
   list.innerHTML = h;
 }

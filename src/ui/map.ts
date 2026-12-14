@@ -6,7 +6,7 @@ import { $, fmt$, KIND_COLOR } from './format.js';
 import { toast } from './feedback.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
 import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan, setCanvasSize } from './iso.js';
-import { drawBuilding, drawRivalBuilding, drawNeutralBuilding } from './map-buildings.js';
+import { drawBuilding, drawRivalBuilding, drawNeutralBuilding, drawPlayerLabel, drawRivalLabel } from './map-buildings.js';
 import { renderAll, renderBuild } from './panels.js';
 import { renderSelected } from './panel-selected.js';
 
@@ -286,8 +286,8 @@ export function draw(now: number): void {
         ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(255,210,63,.95)'; ctx.lineWidth = 2;
         polyPath(ctx, tileDiamond(x, y, 0.08)); ctx.stroke(); ctx.restore();
       }
-      if (rfEntry && !G.mineOnly) drawRivalBuilding(ctx, rfEntry.rf, rfEntry.rival.color, rfEntry.rival.emoji, rfEntry.rival.name, now);
-      if (f) drawBuilding(ctx, f, now);
+      if (rfEntry && !G.mineOnly) drawRivalBuilding(ctx, rfEntry.rf, rfEntry.rival.color, rfEntry.rival.emoji, rfEntry.rival.name, now, { skipLabel: true });
+      if (f) drawBuilding(ctx, f, now, { skipLabel: true });
     }
   }
   // hover outline + placement ghost (after buildings)
@@ -317,6 +317,15 @@ export function draw(now: number): void {
     const mth = Math.floor(((G.game.day - 1) % 360) / 30);
     const tint = [11, 0, 1].includes(mth) ? 'rgba(150,180,215,.10)' : mth <= 4 ? 'rgba(140,220,150,.05)' : mth <= 7 ? 'rgba(255,210,110,.06)' : 'rgba(235,150,60,.08)';
     ctx.fillStyle = tint; ctx.fillRect(0, 0, cssW, cssH);
+  }
+  // labels pass: floating nameplates always on top (never hidden behind front buildings)
+  for (let sidx2 = 0; sidx2 <= S.MAP_W + S.MAP_H - 2; sidx2++) {
+    for (let x = Math.max(0, sidx2 - (S.MAP_H - 1)); x <= Math.min(S.MAP_W - 1, sidx2); x++) {
+      const y = sidx2 - x;
+      const lf = facilityAt(x, y);
+      if (lf) drawPlayerLabel(ctx, lf, now);
+      else if (!G.mineOnly) { const re = rivalFacMap.get(x + ',' + y); if (re) drawRivalLabel(ctx, re.rf, re.rival.color, re.rival.name); }
+    }
   }
   // sale popups as pills
   G.pops = G.pops.filter(p => now - p.born < 1300);
@@ -431,10 +440,11 @@ function tryBuildAt(x: number, y: number): void {
   renderAll();
 }
 export function goToFacility(f: { x: number; y: number }): void {
-  if (getZoom() < 1) setZoom(1, cssW / 2, cssH / 2);
+  setZoom(4, cssW / 2, cssH / 2); // jump straight to 400% on the building
   const c = project(f.x + 0.5, f.y + 0.5);
   const pan = getPan();
   setPan(pan.x + (cssW / 2 - c.x), pan.y + (cssH / 2 - c.y));
+  syncZoomLabel();
 }
 
 export function cancelPlacing(): void {

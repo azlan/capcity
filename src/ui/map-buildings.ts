@@ -49,7 +49,7 @@ function billboard(ctx: any, cx: number, cy: number, w: number, h: number, fill:
   ctx.fillText(emoji, cx, cy + 1);
 }
 
-export function drawBuilding(ctx: any, f: Facility, now: number): void {
+export function drawBuilding(ctx: any, f: Facility, now: number, opts?: { skipLabel?: boolean }): void {
   bindCtx(ctx);
   const { x, y } = f;
   const center = project(x + 0.5, y + 0.5);
@@ -486,6 +486,7 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
     const box = isoBox(ctx, x + 0.18, y + 0.22, x + 0.85, y + 0.87, 16, { top: 'rgba(0,0,0,.3)', left: gcol, right: gcol });
   }
 
+  if (!opts?.skipLabel) {
   // label pill at the front vertex
   ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const shortType = ({ 'Apartment Building': 'Apartments', 'Office Building': 'Offices', 'Condo Development': 'Condos', 'Electronics Plant': 'Elect. Plant', 'Chemical Plant': 'Chem. Plant' } as Record<string, string>)[f.type] || f.type;
@@ -516,6 +517,7 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
     ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('!', 0, 1);
     ctx.restore();
   }
+  }
   // selected outline: pulsing tile diamond
   if (f.id === G.selectedFacilityId) {
     ctx.globalAlpha = 0.65 + 0.35 * Math.sin(now / 280);
@@ -534,7 +536,7 @@ function shadeHex(hex: string, f: number): string {
   return 'rgb(' + r + ',' + g + ',' + b + ')';
 }
 /** Rival-owned facility: same iso language as player buildings, but in the rival's corporate colour. */
-export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, emoji: string, rivalName: string, now: number): void {
+export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, emoji: string, rivalName: string, now: number, opts?: { skipLabel?: boolean }): void {
   bindCtx(ctx);
   const { x, y } = rf;
   const c = project(x + 0.5, y + 0.5);
@@ -702,7 +704,8 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
     }
     ctx.font = Math.round(15 * rs) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(emoji, box.topCenter.x, box.topCenter.y + 1); // company logo painted on the roof
-  }  ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  }  if (!opts?.skipLabel) {
+  ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const shortName = rivalName.split(' ')[0];
   let lbl = shortName + ' · ' + (rf.productId ? S.P[rf.productId].name : rf.type);
   if (lbl.length > 18) lbl = lbl.slice(0, 17) + '…';
@@ -710,6 +713,7 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
   ctx.fillStyle = 'rgba(18,24,38,.78)';
   roundRect(fv.x - lw / 2, fv.y + 1, lw, 13, 6); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.fillText(lbl, fv.x, fv.y + 8);
+  }
   ctx.restore();
 }
 
@@ -748,4 +752,65 @@ export function drawNeutralBuilding(ctx: any, neu: NeutralPlot, now: number): vo
     faceWindows(ctx, box.leftFace, 2, 4, x * 5 + y * 3);
   }
   ctx.restore();
+}
+
+/** Floating nameplate pill (drawn in the labels pass, always on top of buildings). */
+function drawLabelPill(ctx: any, cx: number, cy: number, text: string, accent: string): number {
+  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = Math.min(130, ctx.measureText(text).width + 16);
+  ctx.fillStyle = 'rgba(10,15,25,.35)'; roundRect(cx - w / 2 + 1.5, cy - 6.5, w, 17, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(18,24,38,.88)'; roundRect(cx - w / 2, cy - 8.5, w, 17, 8); ctx.fill();
+  ctx.fillStyle = accent; ctx.fillRect(cx - w / 2 + 1.5, cy - 6.5, 4, 13);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(text, cx + 2, cy + 0.5);
+  return w;
+}
+function drawWarnBadge(ctx: any, x: number, y: number, now: number, glyph: string): void {
+  const pulse = 1 + Math.sin(now / 250) * 0.14;
+  ctx.save(); ctx.translate(x, y); ctx.scale(pulse, pulse);
+  ctx.fillStyle = '#e63946'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(glyph, 0, 1);
+  ctx.restore();
+}
+export function drawPlayerLabel(ctx: any, f: Facility, now: number): void {
+  bindCtx(ctx);
+  const { x, y } = f;
+  const shortType = ({ 'Apartment Building': 'Apartments', 'Office Building': 'Offices', 'Condo Development': 'Condos', 'Electronics Plant': 'Elect. Plant', 'Chemical Plant': 'Chem. Plant' } as Record<string, string>)[f.type] || f.type;
+  let lbl = '⭐ ' + shortType + (f.productId ? ' · ' + S.P[f.productId].name : '');
+  if (lbl.length > 17) lbl = lbl.slice(0, 16) + '…';
+  let warn: string | null = null;
+  if (f.depleted) warn = '!';
+  else if (f.kind === 'store' && G.game.day > 2 && (f.stockQty < 5 || f.stockoutDays >= 2)) warn = '⚠';
+  else if (f.kind === 'factory' && f.lastProduced === 0 && G.game.day > 3) warn = '⚠';
+  const lv = f.up.capacity + f.up.quality + f.up.advertising + f.up.automation;
+  if (f.kind === 'media') { // mast buildings: nameplate stays at ground level, mast rises behind it
+    const fv = project(x + 1, y + 1);
+    const w = drawLabelPill(ctx, fv.x, fv.y + 9, lbl, '#fca311');
+    if (lv > 0) { ctx.fillStyle = '#ffd23f'; for (let i = 0; i < Math.min(lv, 8); i++) { ctx.beginPath(); ctx.arc(fv.x - (Math.min(lv, 8) - 1) * 4 + i * 8, fv.y - 3, 2.4, 0, 7); ctx.fill(); } }
+    return;
+  }
+  let hgt = 13;
+  if (f.kind === 'primary') hgt = 16;
+  else if (f.kind === 'factory') hgt = 20 + f.up.capacity * 2 + (['flour', 'bread', 'cake', 'lumber', 'furniture', 'fabric', 'apparel'].includes(f.productId || '') ? 7 : 0);
+  else if (f.kind === 'store') hgt = (f.type === 'Showroom' ? 17 : 13) + (!f.type.includes('Showroom') && ['bread', 'cheese', 'cake', 'furniture', 'apparel'].includes(f.productId || '') ? 6 : 0);
+  else if (f.kind === 'realestate') hgt = f.type === 'Office Building' ? 61 : f.type === 'Condo Development' ? 34 : 52;
+  else if (f.kind === 'support') hgt = 13;
+  const c = project(x + 0.5, y + 0.5);
+  const ly = c.y - hgt - 10;
+  const w = drawLabelPill(ctx, c.x, ly, lbl, '#fca311');
+  if (lv > 0) { ctx.fillStyle = '#ffd23f'; for (let i = 0; i < Math.min(lv, 8); i++) { ctx.beginPath(); ctx.arc(c.x - (Math.min(lv, 8) - 1) * 4 + i * 8, ly - 12, 2.4, 0, 7); ctx.fill(); } }
+  if (warn) drawWarnBadge(ctx, c.x + w / 2 + 9, ly, now, warn);
+}
+export function drawRivalLabel(ctx: any, rf: RivalFacility, color: string, rivalName: string): void {
+  bindCtx(ctx);
+  const { x, y } = rf;
+  const pid = rf.productId || '';
+  let hgt = rf.kind === 'primary' ? 10 : rf.kind === 'store' ? 13 : 20;
+  if (rf.kind === 'factory' && ['flour', 'bread', 'cake', 'lumber', 'furniture', 'fabric', 'apparel'].includes(pid)) hgt += 7;
+  if (rf.kind === 'store' && ['bread', 'cheese', 'cake', 'furniture', 'apparel'].includes(pid)) hgt += 6;
+  const shortName = rivalName.split(' ')[0];
+  let lbl = shortName + ' · ' + (rf.productId ? S.P[rf.productId].name : rf.type);
+  if (lbl.length > 18) lbl = lbl.slice(0, 17) + '…';
+  const c = project(x + 0.5, y + 0.5);
+  drawLabelPill(ctx, c.x, c.y - hgt - 10, lbl, color);
 }

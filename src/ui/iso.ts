@@ -29,7 +29,7 @@ export function unproject(px: number, py: number): Pt {
 }
 /** Set zoom (clamped 0.55-3x). If an anchor screen point is given, the grid point under it stays fixed. */
 export function setZoom(z: number, anchorPx?: number, anchorPy?: number): void {
-  const nz = Math.max(0.55, Math.min(3, z));
+  const nz = Math.max(0.55, Math.min(4, z));
   if (anchorPx !== undefined && anchorPy !== undefined) {
     const g = unproject(anchorPx, anchorPy);
     const fs = fitScale();
