@@ -1,7 +1,7 @@
 import { PRODUCTS, P, ALL_BUILD, CITIES, WIN_NET_WORTH, LOAN_RATE, INDUSTRIES } from './data.js';
 import { trafficAt, cityOf } from './geo.js';
 import { ensurePhase2State, facilityValue, netWorth, supportBonus, mediaBonus, capacityOf, qualityOf, seasonFactorFor, monthName, addToPool, takeFromPool, seedRivalFacility, PRIMARY_FOR } from './state.js';
-import { updateStocks } from './stocks.js';
+import { updateStocks, triggerMarketShock } from './stocks.js';
 import type { GameState, PendingEvent } from './state.js';
 
 // ---------- Daily simulation ----------
@@ -388,6 +388,7 @@ export function simulateDay(s: GameState): void {
 
 function triggerEvent(s: GameState): void {
   const finished = PRODUCTS.filter(p => p.tier === 'finished');
+  if (Math.random() < 0.12) { triggerMarketShock(s); return; } // global exchange sector shock
   const roll = Math.random();
   if (roll < 0.30) {
     const p = finished[Math.floor(Math.random() * finished.length)];

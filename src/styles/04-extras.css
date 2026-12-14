@@ -30,6 +30,58 @@
 .upgradeallbtn:hover:not(:disabled) { filter: brightness(1.06); }
 .upgradeallbtn:disabled { opacity: .5; cursor: not-allowed; }
 
+/* ---------- View switcher & Global Markets page ---------- */
+#viewBar { display: flex; gap: 6px; max-width: 1900px; margin: 12px auto 0; padding: 0 16px; }
+.viewtab {
+  border: 1.5px solid #d9e1ee; background: #fff; color: var(--ink); font-family: inherit;
+  font-size: 13px; font-weight: 800; padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  box-shadow: var(--shadow-sm); transition: all .15s;
+}
+.viewtab:hover { border-color: var(--gold); transform: translateY(-1px); }
+.viewtab.active { background: linear-gradient(180deg, var(--navy2), var(--navy)); color: #fff; border-color: var(--navy); }
+#globalPage { max-width: 1900px; margin: 0 auto; padding: 14px 16px 30px; }
+.gp-head {
+  display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; justify-content: space-between;
+  background: linear-gradient(135deg, #142744 0%, #1b3560 55%, #24497a 100%);
+  border-radius: 18px; padding: 18px 20px; color: #fff; margin-bottom: 14px;
+  box-shadow: 0 12px 32px rgba(15,28,55,.25);
+}
+.gp-title h1 { font-size: 24px; letter-spacing: .3px; margin-bottom: 6px; color: #fff; }
+.gp-title p { color: #b9c8e2 !important; font-size: 13px; max-width: 560px; margin: 0; }
+.gp-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.gp-stat { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px 14px; min-width: 118px; }
+.gp-stat label { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: 1px; color: #9fb3d4; font-weight: 700; }
+.gp-stat strong { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#globalGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.gcard {
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 13px 15px;
+  box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px;
+  transition: box-shadow .2s ease, border-color .2s ease;
+}
+.gcard:hover { box-shadow: var(--shadow-md); border-color: #d6dfee; }
+.gcard.acq { background: linear-gradient(180deg, #f3fbf5, #fff); border-color: #b9e3c8; }
+.gc-top { display: flex; align-items: center; gap: 10px; }
+.gc-emoji { width: 38px; height: 38px; display: grid; place-items: center; font-size: 20px; border-radius: 11px; background: #f1f5fb; border: 1px solid #e3eaf4; flex: 0 0 auto; }
+.gc-name { flex: 1; min-width: 0; }
+.gc-name b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gc-name span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gc-tick { font-size: 11px; font-weight: 800; color: var(--navy); background: #eef2f9; border-radius: 6px; padding: 2px 6px; letter-spacing: .5px; }
+.gc-mid { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.gc-price strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.gc-chg { font-size: 12px; font-weight: 800; margin-left: 6px; }
+.gc-chg.up { color: var(--green); } .gc-chg.down { color: var(--red); }
+.gc-spark { width: 118px; height: 34px; flex: 0 0 auto; }
+.gc-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 3px 12px; }
+.gc-meta b { color: var(--ink); }
+.gc-own { height: 6px; background: #e8edf5; border-radius: 999px; overflow: hidden; }
+.gc-own > div { height: 100%; background: linear-gradient(90deg, var(--blue), #7aa7f5); border-radius: 999px; }
+.gc-own.full > div { background: linear-gradient(90deg, var(--green), #57d38c); }
+.gc-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.gc-btns .mini-btn { margin-left: 0; }
+.gc-btns .acquire { background: linear-gradient(180deg, #ffe9b0, #ffdf8a); border-color: var(--gold); color: #7a5200; }
+.gc-owned { font-size: 12.5px; font-weight: 800; color: var(--green); background: #e9f8ef; border-radius: 9px; padding: 7px 10px; }
+.gp-foot { margin-top: 12px; text-align: center; }
+
 /* Modals */
 #endModal, #helpModal {
   position: fixed; inset: 0; background: rgba(8,15,30,.62); display: flex; align-items: center;

@@ -203,11 +203,78 @@ export function renderEventModal() {
   modal.classList.remove('hidden');
 }
 
+export function renderGlobalPage() {
+  const gm = G.game.globalMarket;
+  const idxEl = $('gpIndex');
+  if (!gm || !idxEl) return;
+  idxEl.textContent = Math.round(gm.index).toLocaleString();
+  const id = gm.prevIndex ? (gm.index - gm.prevIndex) / gm.prevIndex * 100 : 0;
+  $('gpIndexChg').innerHTML = Math.abs(id) < 0.005 ? '' : '<span class="gc-chg ' + (id >= 0 ? 'up' : 'down') + '">' + (id >= 0 ? '▲ +' : '▼ ') + id.toFixed(2) + '%</span>';
+  let port = 0, basis = 0;
+  gm.companies.forEach(c => {
+    if (c.acquired) { port += c.sharesOut * c.price; basis += c.costBasis; }
+    else if (c.sharesOwned) { port += c.sharesOwned * c.price; basis += c.costBasis; }
+  });
+  $('gpValue').textContent = fmt$(port);
+  const pnl = port - basis;
+  const pnlEl = $('gpPnl');
+  pnlEl.textContent = (pnl >= 0 ? '+' : '') + fmt$(pnl);
+  pnlEl.style.color = pnl > 0 ? '#7ee2a8' : (pnl < 0 ? '#ff9b9b' : '');
+  $('gpDiv').textContent = fmt$(gm.totalDividends || 0);
+  $('gpSub').textContent = fmt$(gm.subsidiaryIncomeTotal || 0);
+  const grid = $('globalGrid');
+  if (!grid) return;
+  grid.innerHTML = gm.companies.map(c => {
+    const hist = c.history && c.history.length ? c.history : [c.price];
+    const min = Math.min.apply(null, hist), max = Math.max.apply(null, hist);
+    const span = (max - min) || 1;
+    const pts = hist.map((v, i) => ((i / Math.max(1, hist.length - 1)) * 118).toFixed(1) + ',' + (31 - ((v - min) / span) * 26).toFixed(1)).join(' ');
+    const rising = hist[hist.length - 1] >= hist[0];
+    const sparkCol = rising ? '#1e9e62' : '#d64545';
+    const pct = S.globalOwnedPct(c);
+    const dayPct = c.prevPrice ? (c.price - c.prevPrice) / c.prevPrice * 100 : 0;
+    const pctTag = '<span class="gc-chg ' + (dayPct >= 0 ? 'up' : 'down') + '">' + (dayPct >= 0 ? '▲ +' : '▼ ') + dayPct.toFixed(2) + '%</span>';
+    const val = c.acquired ? c.sharesOut * c.price : c.sharesOwned * c.price;
+    const pnl2 = val - c.costBasis;
+    const owned = c.sharesOwned ? '<div class="gc-meta"><span>You own <b>' + pct.toFixed(1) + '%</b> (' + c.sharesOwned.toLocaleString() + ' sh · ' + fmtCompact(val) + ')</span><span>P&amp;L <b style="color:' + (pnl2 >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (pnl2 >= 0 ? '+' : '') + fmtCompact(pnl2) + '</b></span></div>' : '';
+    let actions = '';
+    if (c.acquired) {
+      actions = '<div class="gc-owned">✅ Wholly-owned subsidiary · earning +' + fmt$(c.baseProfit) + '/day</div>';
+    } else {
+      const canAcq = pct >= 50;
+      const acqCost = S.globalAcquireCost(G.game, c.id);
+      actions = '<div class="gc-btns">' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="buy" data-amt="250000">Buy $250K</button>' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="buy" data-amt="1000000">Buy $1M</button>' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="sell" data-amt="250000"' + (c.sharesOwned ? '' : ' disabled') + '>Sell $250K</button>' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="sell" data-amt="' + Math.max(1, Math.round(c.sharesOwned * c.price)) + '"' + (c.sharesOwned ? '' : ' disabled') + '>Sell all</button>' +
+        '<button class="mini-btn acquire" data-gstock="' + c.id + '" data-gact="acquire" data-amt="0"' + (canAcq ? '' : ' disabled') + ' title="' + (canAcq ? 'Buy out remaining shareholders at +15% premium' : 'Own 50%+ to acquire') + '">🚩 ' + (canAcq ? 'Acquire ' + fmtCompact(isFinite(acqCost) ? acqCost : 0) : 'Acquire (need 50%)') + '</button>' +
+        '</div>';
+    }
+    return '<div class="gcard' + (c.acquired ? ' acq' : '') + '">' +
+      '<div class="gc-top"><span class="gc-emoji">' + c.emoji + '</span><span class="gc-name"><b>' + c.name + '</b><span>' + c.sector + ' · ' + c.country + '</span></span><span class="gc-tick">' + c.ticker + '</span></div>' +
+      '<div class="gc-mid"><span class="gc-price"><strong>' + fmtStock(c.price) + '</strong>' + pctTag + '</span>' +
+      '<svg class="gc-spark" viewBox="0 0 118 34" preserveAspectRatio="none"><polyline fill="none" stroke="' + sparkCol + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + pts + '"/></svg></div>' +
+      '<div class="gc-meta"><span>Div yield <b>' + (c.dividendYield * 100).toFixed(1) + '%</b></span><span>Mkt cap <b>' + fmtCompact(c.sharesOut * c.price) + '</b></span><span>Profit ~<b>' + fmtCompact(c.baseProfit) + '/d</b></span></div>' +
+      '<div class="gc-own' + (c.acquired ? ' full' : '') + '"><div style="width:' + Math.min(100, pct) + '%"></div></div>' + owned + actions +
+      '</div>';
+  }).join('');
+}
+
 export function renderAll() {
-  renderHeader(); renderQuests(); renderBuild(); renderSelected(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList(); renderEventModal();
+  renderHeader(); renderQuests(); renderBuild(); renderSelected(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList(); renderEventModal(); renderGlobalPage();
 }
 
 export function initPanels() {
+  const gg = $('globalGrid');
+  if (gg) gg.addEventListener('click', (ev: any) => {
+    const b = (ev.target as any).closest('[data-gstock]');
+    if (!b || b.disabled) return;
+    const id = b.dataset.gstock, act = b.dataset.gact, amt = parseFloat(b.dataset.amt || '0');
+    const res = act === 'acquire' ? S.acquireGlobalCompany(G.game, id) : S.tradeGlobalStock(G.game, id, amt, act);
+    toast(res.ok ? (res.message || 'Done') : '⚠️ ' + (res.reason || 'Trade failed'), res.ok ? 'good' : 'bad');
+    if (res.ok) renderAll();
+  });
   const syncJumpOffset = () => {
     const bar = $('topbar'), nav = $('jumpNav');
     const topH = bar ? Math.round(bar.getBoundingClientRect().height) : 74;

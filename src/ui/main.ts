@@ -4,7 +4,7 @@ import { $, fmt$ } from './format.js';
 import { toast, addNews, processNotices } from './feedback.js';
 import { draw, cancelPlacing } from './map.js';
 import { project } from './iso.js';
-import { renderHeader, renderQuests, renderBuild, renderMarket, renderRivals, renderStocks, renderCityTabs, renderBuildingsList, renderEventModal, renderAll, initPanels } from './panels.js';
+import { renderHeader, renderQuests, renderBuild, renderMarket, renderRivals, renderStocks, renderCityTabs, renderBuildingsList, renderEventModal, renderGlobalPage, renderAll, initPanels } from './panels.js';
 import { renderSelected, isSliderHeld } from './panel-selected.js';
 
 const SPEEDS = [0, 650, 260, 110];
@@ -61,6 +61,16 @@ $('btnLoan').addEventListener('click', () => {
   S.takeLoan(G.game);
   renderAll();
 });
+function setPage(page: 'city' | 'global'): void {
+  G.page = page;
+  $('cityPage').classList.toggle('hidden', page !== 'city');
+  $('globalPage').classList.toggle('hidden', page !== 'global');
+  $('btnViewCity').classList.toggle('active', page === 'city');
+  $('btnViewGlobal').classList.toggle('active', page === 'global');
+  renderAll();
+}
+$('btnViewCity').addEventListener('click', () => setPage('city'));
+$('btnViewGlobal').addEventListener('click', () => setPage('global'));
 $('btnRepay').addEventListener('click', () => {
   if (S.repayLoan(G.game)) toast('🏦 Loan repaid. Interest saved!', 'good');
   renderAll();
@@ -129,7 +139,7 @@ function tick() {
   if (G.pops.length > 40) G.pops = G.pops.slice(-40);
   processNotices();
   const dragging = isSliderHeld();
-  renderHeader(); renderQuests(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList(); renderEventModal();
+  renderHeader(); renderQuests(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList(); renderEventModal(); renderGlobalPage();
   if (!dragging) renderSelected(); else renderBuild();
   if (G.game.day % 10 === 0 && Date.now() - lastSaveAtMs >= 60000) saveGame(false); // autosave at most 1x/min real time (crash cover); F5/manual saves are immediate
   if (!G.endShown && G.game.won) {

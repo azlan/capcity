@@ -28,7 +28,7 @@ export interface UiState {
   game: GameState; saveRev: number; speedIdx: number; selectedBuildIdx: number | null;
   selectedFacilityId: string | null; selectedTile: { x: number; y: number } | null;
   hoverTile: { x: number; y: number } | null; buildFilter: string; currentCity: number; mineOnly: boolean;
-  lastTickAt: number; endShown: boolean; pops: { facilityId: string; text: string; born: number }[];
+  lastTickAt: number; endShown: boolean; page: 'city' | 'global'; pops: { facilityId: string; text: string; born: number }[];
 }
 export const G: UiState = {
   game: loadedSave ? loadedSave.state : S.createState(),
@@ -43,5 +43,6 @@ export const G: UiState = {
   currentCity: 0,
   lastTickAt: performance.now(),
   endShown: false,
+  page: 'city',
   pops: [],
 };

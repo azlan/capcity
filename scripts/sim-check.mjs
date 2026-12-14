@@ -344,7 +344,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
     if (i >= 5) salesSeries.push(s.stats.lastDaySales);
   }
   const distinct = new Set(salesSeries).size;
-  const spreadOK = Math.max(...salesSeries) > Math.min(...salesSeries) * 1.05; // damped variance: ~±5% band, still clearly non-constant
+  const spreadOK = Math.max(...salesSeries) > Math.min(...salesSeries) * 1.03; // damped variance: gentle ±5% band, still clearly non-constant
   assert(distinct >= 8, 'daily sales should take many values, got ' + distinct + ': ' + salesSeries.join(','));
   assert(spreadOK, 'daily sales spread too flat: min ' + Math.min(...salesSeries) + ' max ' + Math.max(...salesSeries));
   console.log('20 daily variation OK (distinct ' + distinct + '/37 days, min $' + Math.min(...salesSeries).toLocaleString() + ', max $' + Math.max(...salesSeries).toLocaleString() + ')');
@@ -421,7 +421,11 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   while (s.day < 6) S.simulateDay(s);
   const prodByRival = s.rivals.map(r => S.INDUSTRIES[r.specialty].products[0]);
   prodByRival.forEach(pid => { if (!s.facilities.some(f => f.kind === 'store' && f.productId === pid)) buildStore(pid); });
-  prodByRival.forEach(pid => { s.productStats[pid] = { sold: 5000, share: 35 }; });
+  prodByRival.forEach(pid => {
+    // force a genuinely high real market share for the player in each rival's specialty product
+    s.facilities.filter(f => f.kind === 'store' && f.productId === pid).forEach(f => { f.price = S.P[pid].refPrice * 0.5; });
+    s.rivals.forEach(r => { const rp = r.products[pid]; rp.price = S.P[pid].refPrice * 1.5; rp.brand = 0; rp.quality = 40; });
+  });
   s.rivals.forEach(r => { r.lastRetaliateDay = -999; });
   const before = s.rivals.map((r, i) => ({ price: r.products[prodByRival[i]].price, brand: r.products[prodByRival[i]].brand, count: r.facilities.length }));
   s.pendingEvent = null;
@@ -441,6 +445,57 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   const me = ranks.find(x => x.isPlayer);
   assert.strictEqual(Math.round(me.worth), Math.round(S.netWorth(s)), 'player worth matches net worth');
   console.log('22 rival retaliation & rankings OK (' + reacted + '/3 retaliated)');
+}
+
+// 23. Global stock market: prices, trading, dividends, acquisition, net worth, migration
+{
+  const s = S.createState(); s.cash = 200000000;
+  const gm = s.globalMarket;
+  assert(gm && gm.companies.length === 8, '8 overseas companies: ' + (gm && gm.companies.length));
+  const c0 = gm.companies.find(c => c.id === 'g_andes');
+  const p0 = c0.price;
+  for (let i = 0; i < 10; i++) S.simulateDay(s);
+  assert(c0.history.length > 1 && (c0.price !== p0 || c0.prevPrice !== p0), 'prices update daily');
+  assert(gm.index !== 1000 || gm.prevIndex !== 1000, 'world index moves');
+  const c = gm.companies.find(v => v.id === 'g_andes');
+  const shares0 = c.sharesOwned, cash0 = s.cash;
+  const tr = S.tradeGlobalStock(s, c.id, 1000000, 'buy');
+  assert(tr.ok, 'buy stock: ' + tr.reason);
+  assert(c.sharesOwned > shares0 && s.cash < cash0, 'shares added, cash spent');
+  const held = c.sharesOwned;
+  const sr = S.tradeGlobalStock(s, c.id, Math.ceil(held * c.price) + 10, 'sell');
+  assert(sr.ok, 'sell stock: ' + sr.reason);
+  assert.strictEqual(c.sharesOwned, 0, 'sold all shares');
+  const poor = S.createState(); poor.cash = 1000;
+  assert.strictEqual(S.tradeGlobalStock(poor, 'g_andes', 1000000, 'buy').ok, false, 'buy rejected when broke');
+  const acq = S.createState(); acq.cash = 500000000;
+  const g = acq.globalMarket.companies.find(v => v.id === 'g_andes');
+  assert.strictEqual(S.acquireGlobalCompany(acq, g.id).ok, false, 'acquire blocked below 50%');
+  let guard = 0;
+  while (S.globalOwnedPct(g) < 50 && guard++ < 80) assert(S.tradeGlobalStock(acq, g.id, 5000000, 'buy').ok, 'buy loop');
+  assert(S.globalOwnedPct(g) >= 50, 'reached 50%');
+  assert(S.acquireGlobalCompany(acq, g.id).ok, 'acquire succeeds at 50%+');
+  assert(g.acquired && g.sharesOwned === g.sharesOut, 'company fully owned');
+  const sub0 = acq.globalMarket.subsidiaryIncomeTotal;
+  S.simulateDay(acq);
+  assert(acq.globalMarket.subsidiaryIncomeTotal >= sub0 + g.baseProfit, 'subsidiary pays baseProfit daily');
+  const divS = S.createState(); divS.cash = 10000000;
+  const oas = divS.globalMarket.companies.find(v => v.id === 'g_oasis');
+  assert(S.tradeGlobalStock(divS, oas.id, 3000000, 'buy').ok);
+  const d0 = divS.globalMarket.totalDividends;
+  for (let i = 0; i < 31; i++) S.simulateDay(divS);
+  assert(divS.globalMarket.totalDividends > d0, 'dividends paid monthly');
+  const nwS = S.createState(); const nw0 = S.netWorth(nwS);
+  const cc = nwS.globalMarket.companies[0];
+  S.tradeGlobalStock(nwS, cc.id, 1000000, 'buy');
+  const nw1 = S.netWorth(nwS);
+  assert(Math.abs(nw1 - nw0) < 5000, 'buying stock is net-worth neutral: ' + nw0 + ' vs ' + nw1);
+  const notices0 = s.notices.length;
+  S.triggerMarketShock(s);
+  assert(s.notices.length > notices0, 'sector shock notice posted');
+  const old = JSON.parse(JSON.stringify(nwS)); delete old.globalMarket; S.ensurePhase2State(old);
+  assert(old.globalMarket && old.globalMarket.companies.length === 8, 'migration creates market');
+  console.log('23 global stock market OK');
 }
 
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

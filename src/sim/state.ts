@@ -25,12 +25,22 @@ export interface RivalProductStats { price: number; quality: number; brand: numb
 export interface RivalFacility { id: string; kind: string; type: string; productId: string | null; x: number; y: number; cityId: number; builtDay: number }
 export interface Rival { id: string; name: string; personality: string; emoji: string; color: string; products: Record<string, RivalProductStats>; sharesOut: number; sharesOwned: number; takenOver: boolean; price: number; prevPrice: number; sentiment: number; facilities: RivalFacility[]; cash: number; specialty: string; lastRetaliateDay?: number }
 export interface PlayerStock { sharesOut: number; ownedShares: number; price: number; prevPrice: number }
+export interface GlobalCompany {
+  id: string; name: string; ticker: string; emoji: string; sector: string; country: string;
+  sharesOut: number; sharesOwned: number; costBasis: number; // cost of currently held shares
+  price: number; prevPrice: number; fairValue: number; momentum: number; volatility: number;
+  dividendYield: number; baseProfit: number; acquired: boolean; history: number[];
+}
+export interface GlobalMarket {
+  index: number; prevIndex: number; sentiment: number; companies: GlobalCompany[];
+  totalDividends: number; subsidiaryIncomeTotal: number;
+}
 export interface GameState {
   day: number; cash: number; debt: number; facilities: Facility[];
   pool: Record<string, PoolSlot>; brand: Record<string, { awareness: number; loyalty: number }>;
   rivals: Rival[]; tech: Record<string, number>; research: Record<string, { targetLevel: number; daysLeft: number; totalDays: number }>; citiesUnlocked: number;
   neutrals: NeutralPlot[]; ownedLand: OwnedPlot[];
-  mediaRevenueTotal?: number; rentRevenueTotal?: number; playerStock: PlayerStock;
+  mediaRevenueTotal?: number; rentRevenueTotal?: number; playerStock: PlayerStock; globalMarket: GlobalMarket;
   macro: number; macroLabel: string; supplyFactor: number; supplyLabel: string; supplyByProduct: Record<string, number>;
   trends: Record<string, { factor: number; daysLeft: number }>;
   stats: { totalSales: number; totalProfit: number; lastDayProfit: number; lastDaySales: number; unitsSold: number; bestDayProfit: number };
@@ -41,6 +51,23 @@ export interface GameState {
   wageBoostDays: number; strikeDaysLeft: number;
 }
 let uid = 1;
+const GLOBAL_DEFS = [
+  { id: 'g_sakura', name: 'Sakura Electronics', ticker: 'SKR', emoji: '🌸', sector: 'Technology', country: 'Japan', sharesOut: 180000, price: 220, volatility: 0.034, dividendYield: 0.012, baseProfit: 14000 },
+  { id: 'g_rhein', name: 'Rheinland Motors', ticker: 'RHM', emoji: '🚗', sector: 'Automotive', country: 'Germany', sharesOut: 140000, price: 310, volatility: 0.028, dividendYield: 0.025, baseProfit: 16000 },
+  { id: 'g_nordic', name: 'Nordic Steel', ticker: 'NRD', emoji: '🏭', sector: 'Materials', country: 'Norway', sharesOut: 100000, price: 95, volatility: 0.030, dividendYield: 0.020, baseProfit: 6000 },
+  { id: 'g_andes', name: 'Andes Mining', ticker: 'AND', emoji: '⛏️', sector: 'Materials', country: 'Chile', sharesOut: 80000, price: 65, volatility: 0.038, dividendYield: 0.030, baseProfit: 5200 },
+  { id: 'g_oasis', name: 'Oasis Energy', ticker: 'OAS', emoji: '🛢️', sector: 'Energy', country: 'UAE', sharesOut: 220000, price: 145, volatility: 0.032, dividendYield: 0.035, baseProfit: 21000 },
+  { id: 'g_crown', name: 'Crown & County Bank', ticker: 'CRN', emoji: '🏦', sector: 'Finance', country: 'UK', sharesOut: 160000, price: 180, volatility: 0.022, dividendYield: 0.040, baseProfit: 15000 },
+  { id: 'g_helvetia', name: 'Helvetia Pharma', ticker: 'HLV', emoji: '💊', sector: 'Healthcare', country: 'Switzerland', sharesOut: 120000, price: 260, volatility: 0.026, dividendYield: 0.015, baseProfit: 13000 },
+  { id: 'g_merlion', name: 'Merlion Ports', ticker: 'MRP', emoji: '🚢', sector: 'Logistics', country: 'Singapore', sharesOut: 90000, price: 120, volatility: 0.024, dividendYield: 0.020, baseProfit: 9000 },
+];
+export function createGlobalMarket(): GlobalMarket {
+  const companies: GlobalCompany[] = GLOBAL_DEFS.map((c, i) => {
+    const p = Math.round(c.price * (0.9 + (hash01(i * 7 + 3)) * 0.2));
+    return { ...c, sharesOwned: 0, costBasis: 0, price: p, prevPrice: p, fairValue: p, momentum: 0, acquired: false, history: [p] };
+  });
+  return { index: 1000, prevIndex: 1000, sentiment: 0, companies, totalDividends: 0, subsidiaryIncomeTotal: 0 };
+}
 function rivalProduct(p: Product): RivalProductStats {
   return {
     price: p.refPrice * (0.92 + Math.random() * 0.2),
@@ -79,6 +106,7 @@ export function createState(): GameState {
     rivals,
     tech: {}, research: {}, citiesUnlocked: 1, mediaRevenueTotal: 0, rentRevenueTotal: 0,
     playerStock: { sharesOut: 100000, ownedShares: 100000, price: 75, prevPrice: 75 },
+    globalMarket: createGlobalMarket(),
     macro: 1.0, macroLabel: 'Steady growth',
     supplyFactor: 1.0, supplyLabel: '', supplyByProduct: {},
     trends: {},            // productId -> {factor, daysLeft}
@@ -221,6 +249,10 @@ export function netWorth(s: GameState): number {
   const ownFrac = ps && ps.sharesOut ? Math.max(0, Math.min(1, ps.ownedShares / ps.sharesOut)) : 1;
   let nw = Math.max(0, companyEquity(s)) * ownFrac;
   (s.rivals || []).forEach(r => { if (!r.takenOver && r.sharesOwned) nw += r.sharesOwned * (r.price || 0); });
+  ((s.globalMarket && s.globalMarket.companies) || []).forEach(c => {
+    if (c.acquired) nw += c.sharesOut * (c.price || 0);
+    else if (c.sharesOwned) nw += c.sharesOwned * (c.price || 0);
+  });
   return nw;
 }
 export function upgradeCost(f: Facility, key: string): number {
@@ -359,6 +391,34 @@ export function ensurePhase2State(s: GameState): GameState {
   if (typeof s.strikeDaysLeft !== 'number' || !isFinite(s.strikeDaysLeft)) s.strikeDaysLeft = 0;
   if (s.pendingEvent && (!Array.isArray(s.pendingEvent.options) || !s.pendingEvent.options.length)) s.pendingEvent = null;
   if (!s.ownedLand) s.ownedLand = s.facilities.map(f => ({ cityId: f.cityId || 0, x: f.x, y: f.y, price: f.landPaid || 0 }));
+  if (!s.globalMarket || !Array.isArray(s.globalMarket.companies) || !s.globalMarket.companies.length) s.globalMarket = createGlobalMarket();
+  else {
+    const gm = s.globalMarket;
+    if (typeof gm.index !== 'number' || !isFinite(gm.index)) gm.index = 1000;
+    if (typeof gm.prevIndex !== 'number') gm.prevIndex = gm.index;
+    if (typeof gm.sentiment !== 'number' || !isFinite(gm.sentiment)) gm.sentiment = 0;
+    if (typeof gm.totalDividends !== 'number') gm.totalDividends = 0;
+    if (typeof gm.subsidiaryIncomeTotal !== 'number') gm.subsidiaryIncomeTotal = 0;
+    GLOBAL_DEFS.forEach(def => {
+      let c = gm.companies.find(v => v.id === def.id);
+      if (!c) { // new company added after save was created
+        const p = Math.round(def.price * (0.9 + hash01(gm.companies.length * 7 + 3) * 0.2));
+        c = { ...def, sharesOwned: 0, costBasis: 0, price: p, prevPrice: p, fairValue: p, momentum: 0, acquired: false, history: [p] };
+        gm.companies.push(c);
+      }
+      if (typeof c.price !== 'number' || !isFinite(c.price) || c.price <= 0) c.price = def.price;
+      if (typeof c.prevPrice !== 'number' || !isFinite(c.prevPrice)) c.prevPrice = c.price;
+      if (typeof c.fairValue !== 'number' || !isFinite(c.fairValue) || c.fairValue <= 0) c.fairValue = c.price;
+      if (typeof c.sharesOwned !== 'number' || !isFinite(c.sharesOwned)) c.sharesOwned = 0;
+      if (typeof c.costBasis !== 'number' || !isFinite(c.costBasis)) c.costBasis = 0;
+      if (typeof c.momentum !== 'number' || !isFinite(c.momentum)) c.momentum = 0;
+      if (typeof c.volatility !== 'number' || !isFinite(c.volatility)) c.volatility = def.volatility;
+      if (typeof c.dividendYield !== 'number' || !isFinite(c.dividendYield)) c.dividendYield = def.dividendYield;
+      if (typeof c.baseProfit !== 'number' || !isFinite(c.baseProfit)) c.baseProfit = def.baseProfit;
+      if (typeof c.acquired !== 'boolean') c.acquired = false;
+      if (!Array.isArray(c.history) || !c.history.length) c.history = [c.price];
+    });
+  }
   seedPlayerStartPlot(s);
   for (let cid = 0; cid < (s.citiesUnlocked || 1); cid++) {
     if (!(s.neutrals || []).some(n => n.cityId === cid)) seedNeutrals(s, cid);

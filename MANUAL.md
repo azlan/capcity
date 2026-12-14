@@ -112,6 +112,16 @@ The news ticker drives strategy: demand trends, booms/recessions, wholesale supp
 
 Rivals now retaliate directly when you take ≥18% of their specialty product (price cuts, ad blitzes, or a competing store in your city), improve gradually, and the **Rivals** panel shows a ranked **Richest Companies** leaderboard.
 
+## Global Markets page
+
+Switch to **🌍 Global Markets** (tab under the top bar) for the overseas stock exchange:
+
+- **8 foreign companies** across sectors — Technology (Sakura Electronics), Automotive (Rheinland Motors), Materials (Nordic Steel, Andes Mining), Energy (Oasis Energy), Finance (Crown & County Bank), Healthcare (Helvetia Pharma), Logistics (Merlion Ports).
+- Prices move **every game day** with volatility, momentum, mean reversion, a world index, and occasional **sector shocks** (whole industries rally or sell off after global news).
+- Buy/sell in $250K / $1M / all blocks; holdings show ownership %, current value and unrealised P&L; **dividends** pay monthly (1.2–4% annual yields).
+- **Acquire an overseas company:** buy 50%+ of its shares, then click **🚩 Acquire** to buy the remaining float at a 15% premium. Wholly-owned subsidiaries stop trading and pay their daily profit (~$5K–$21K/day) straight into cash.
+- The game keeps running while the page is open; the top bar (cash, net worth, speed) stays visible. Switch back with **🏙️ City**.
+
 ## Saving
 
 Autosaves periodically (at most ~once per real minute, to limit SSD writes) and on F5/tab close — so a casual reload never loses progress — plus 💾 Save on demand and ↺ Reset for a fresh company. Saves are per-browser-origin — serving on a different port/host starts a new save slot.
