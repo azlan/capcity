@@ -64,10 +64,6 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
   const bs = 0.94 + bh * 0.1; ctx.scale(bs, bs);
   ctx.translate(-center.x, -center.y);
 
-  const iconDisc = (gx: number, gy: number, dy: number, r: number, fontPx: number, emoji?: string) => {
-    const p = project(gx, gy);
-    drawIcon(p.x, p.y + dy, r, emoji || buildingEmoji(f), fontPx);
-  };
 
   if (f.kind === 'primary') {
     const pid = f.productId!;
@@ -122,7 +118,6 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
       });
       isoBox(ctx, x + 0.13, y + 0.1, x + 0.4, y + 0.32, 10, { top: '#8a3a2b', left: '#c0503c', right: '#a84334' });
     }
-    iconDisc(x + 0.84, y + 0.16, -8, 10, 14);
   } else if (f.kind === 'factory') {
     // Distinct factory designs per product: signature palette + a characteristic side prop.
     const FACTORY_STYLES: Record<string, { pal: [string, string, string]; prop: string }> = {
@@ -248,41 +243,172 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
         billboard(ctx, tc.x, tc.y - 13 * rsF, 30 * rsF, 13 * rsF, pal[1], buildingEmoji(f), rsF);
         break;
     }
-    const fp = box.front;
-    drawIcon(fp.x, fp.y - 12, 11, buildingEmoji(f), 16);  } else if (f.kind === 'store') {
-    const STORE_AWNS: Record<string, string> = { bread: '#d64545', cheese: '#f2b705', cake: '#e56399', furniture: '#b07a45', apparel: '#7b5ea7', electronics: '#3a78e8', toys: '#2a9d8f', autos: '#374151' };
-    const awn = STORE_AWNS[f.productId || ''] || '#d64545';
-    const isShowroom = f.type === 'Showroom';
+  } else if (f.kind === 'store') {
     const rsS = fitScale() * getZoom();
-    const box = isoBox(ctx, x + 0.14, y + 0.18, x + 0.87, y + 0.87, isShowroom ? 17 : 13, { top: awn, left: '#f4f6fa', right: '#c3cedd' });
-    if (!isShowroom && ['bread', 'cheese', 'cake', 'furniture', 'apparel'].includes(f.productId || '')) {
-      pitchedRoof(ctx, box.top, 6 * rsS, shadeHex(awn, 1.12), shadeHex(awn, 0.85), '#f4f6fa');
-    }
-    // sign band along the top of the right face, in the store's signature colour
-    faceQuad(ctx, box.rightFace, 0.06, 0.94, 0.8, 1.0, awn);
+    const pid = f.productId || '';
+    const isShowroom = f.type === 'Showroom';
+    type StoreStyle = { base: string; accent: string; h: number; roof: 'gable' | 'steep' | 'mansard' | 'parapet' | 'flat'; awning: 'stripe' | 'scallop' | 'arch' | 'none' };
+    const STORE_STYLES: Record<string, StoreStyle> = {
+      bread: { base: '#e6b56b', accent: '#c0392b', h: 13, roof: 'gable', awning: 'stripe' },
+      cheese: { base: '#c9a978', accent: '#2f7d4f', h: 13, roof: 'steep', awning: 'none' },
+      cake: { base: '#f4b8d2', accent: '#d81b60', h: 14, roof: 'mansard', awning: 'scallop' },
+      furniture: { base: '#b07a45', accent: '#7a4a28', h: 12, roof: 'parapet', awning: 'none' },
+      apparel: { base: '#9b72cf', accent: '#5b2c8c', h: 14, roof: 'gable', awning: 'arch' },
+      electronics: { base: '#7fb0e0', accent: '#1a5fb4', h: 14, roof: 'flat', awning: 'none' },
+      toys: { base: '#f2a65a', accent: '#e63946', h: 13, roof: 'parapet', awning: 'none' },
+    };
+    const st: StoreStyle = isShowroom
+      ? { base: '#bfd4e6', accent: '#374151', h: 18, roof: 'flat', awning: 'none' }
+      : (STORE_STYLES[pid] || STORE_STYLES.bread);
+    // local roof helpers: a low mansard cap and a flat-roof parapet
+    const capRoof = (top: any[], rh: number, inset: number, cTop: string, cL: string, cR: string) => {
+      const tc = { x: (top[0].x + top[2].x) / 2, y: (top[0].y + top[2].y) / 2 };
+      const cap = top.map(p => ({ x: tc.x + (p.x - tc.x) * inset, y: tc.y + (p.y - tc.y) * inset - rh }));
+      polyFill(ctx, [top[3], top[2], cap[2], cap[3]], cL);
+      polyFill(ctx, [top[2], top[1], cap[1], cap[2]], cR);
+      polyFill(ctx, cap, cTop);
+    };
+    const parapet = (top: any[], rh: number, col: string) => {
+      const up = (p: any) => ({ x: p.x, y: p.y - rh });
+      polyFill(ctx, [top[3], top[2], up(top[2]), up(top[3])], shadeHex(col, 0.82));
+      polyFill(ctx, [top[2], top[1], up(top[1]), up(top[2])], shadeHex(col, 0.66));
+    };
+    const box = isoBox(ctx, x + 0.14, y + 0.18, x + 0.87, y + 0.87, st.h, { top: shadeHex(st.base, 1.14), left: st.base, right: shadeHex(st.base, 0.76) });
+    if (st.roof === 'gable') pitchedRoof(ctx, box.top, 6 * rsS, shadeHex(st.accent, 1.08), shadeHex(st.accent, 0.82), '#f4f0e6');
+    else if (st.roof === 'steep') pitchedRoof(ctx, box.top, 11 * rsS, '#8a5a33', '#5f3a20', '#d9c7a3');
+    else if (st.roof === 'mansard') capRoof(box.top, 8 * rsS, 0.5, '#f9dbe9', '#e79cbe', '#d97ba6');
+    else if (st.roof === 'parapet') parapet(box.top, 4 * rsS, st.accent);
+    // signature sign band along the top of the right face
+    faceQuad(ctx, box.rightFace, 0.04, 0.96, 0.8, 1.0, st.accent);
     faceText(ctx, box.rightFace, 0.5, 0.9, -0.46365, buildingEmoji(f), 9 * rsS, '#ffffff');
-    // striped awning along the top of the left face
-    for (let i = 0; i < 8; i++) faceQuad(ctx, box.leftFace, i / 8, (i + 1) / 8, 0.52, 0.76, i % 2 ? '#ffffff' : awn);
     if (isShowroom) {
-      // all-glass showroom front
-      faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.06, 0.6, '#cfe8ff');
-      faceQuad(ctx, box.rightFace, 0.08, 0.5, 0.06, 0.6, '#a8c8e8');
-      faceQuad(ctx, box.rightFace, 0.62, 0.9, 0.05, 0.5, '#8a4a33'); // side door
+      // floor-to-ceiling glass on both visible faces + car silhouette inside
+      faceQuad(ctx, box.leftFace, 0.06, 0.94, 0.05, 0.72, '#bfe3ff');
+      faceQuad(ctx, box.rightFace, 0.06, 0.6, 0.05, 0.68, '#d7ecff');
+      faceQuad(ctx, box.rightFace, 0.66, 0.94, 0.04, 0.5, '#7a4a33');
+      const cw = facePoint(box.leftFace, 0.5, 0.34);
+      ctx.save(); ctx.translate(cw.x, cw.y); ctx.rotate(0.46365);
+      ctx.fillStyle = '#374151'; roundRect(-15 * rsS, -2 * rsS, 30 * rsS, 8 * rsS, 3 * rsS); ctx.fill();
+      ctx.fillStyle = '#63788c'; roundRect(-9 * rsS, -8 * rsS, 17 * rsS, 7 * rsS, 3 * rsS); ctx.fill();
+      circle(-9 * rsS, 6 * rsS, 2.6 * rsS, '#1f2937'); circle(9 * rsS, 6 * rsS, 2.6 * rsS, '#1f2937');
+      ctx.restore();
+      billboard(ctx, box.topCenter.x, box.topCenter.y - 12 * rsS, 32 * rsS, 13 * rsS, st.accent, '🚗', rsS);
       ctx.font = Math.round(17 * rsS) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('🚗', box.topCenter.x, box.topCenter.y + 1); // car logo on the roof
     } else {
-      // shop window on the left face with the product inside
-      faceQuad(ctx, box.leftFace, 0.22, 0.78, 0.06, 0.48, '#bfe3ff');
-      const wc = { x: box.front.x - 14, y: box.front.y - 9 };
-      drawIcon(wc.x, wc.y, 10, buildingEmoji(f), 14);
-      faceQuad(ctx, box.rightFace, 0.62, 0.9, 0.05, 0.5, '#8a4a33'); // side door
+      // display window on the left face with the product disc inside
+      faceQuad(ctx, box.leftFace, 0.1, 0.9, 0.06, 0.58, '#bfe3ff');
+      if (st.awning === 'stripe') {
+        for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, i / 6, (i + 1) / 6, 0.56, 0.76, i % 2 ? '#ffffff' : st.accent);
+      } else if (st.awning === 'scallop') {
+        faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.56, 0.66, st.accent);
+        const aw = facePoint(box.leftFace, 0.5, 0.56);
+        ctx.save(); ctx.translate(aw.x, aw.y); ctx.rotate(0.46365);
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = i % 2 ? '#ffffff' : st.accent;
+          ctx.beginPath(); ctx.arc((i - 2.5) * 6 * rsS, 0, 3 * rsS, 0, Math.PI); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      } else if (st.awning === 'arch') {
+        faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.56, 0.64, '#e6c15a');
+        const aw = facePoint(box.leftFace, 0.5, 0.56);
+        ctx.fillStyle = st.accent; ctx.beginPath(); ctx.ellipse(aw.x, aw.y, 26 * rsS, 7 * rsS, 0.46365, Math.PI, 0); ctx.closePath(); ctx.fill();
+      }
+      faceQuad(ctx, box.rightFace, 0.62, 0.92, 0.04, 0.5, '#7a4a33'); // side door
+    }
+    // distinctive display / signage props per store
+    switch (isShowroom ? 'autos' : pid) {
+      case 'bread': {
+        const bp = facePoint(box.rightFace, 0.16, 0.99);
+        ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = Math.max(1, 1.4 * rsS);
+        ctx.beginPath(); ctx.moveTo(bp.x, bp.y); ctx.lineTo(bp.x + 10 * rsS, bp.y - 6 * rsS); ctx.stroke();
+        ctx.fillStyle = '#8a4a2b'; roundRect(bp.x + 2 * rsS, bp.y - 17 * rsS, 19 * rsS, 12 * rsS, 2 * rsS); ctx.fill();
+        ctx.font = Math.round(10 * rsS) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+        ctx.fillText('🍞', bp.x + 11.5 * rsS, bp.y - 11 * rsS);
+        const cp = project(x + 0.2, y + 0.94);
+        isoBox(ctx, x + 0.08, y + 0.9, x + 0.32, y + 0.99, 5 * rsS, { top: '#c89a5b', left: '#9c6b3a', right: '#7d522b' });
+        ctx.fillStyle = '#f0d6a0';
+        for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(cp.x + (i - 1) * 7 * rsS, cp.y - 6 * rsS, 4 * rsS, 2.4 * rsS, 0, 0, 7); ctx.fill(); }
+        break;
+      }
+      case 'cheese': {
+        const cp = project(x + 0.22, y + 0.93);
+        ctx.fillStyle = '#8a5a33'; roundRect(cp.x - 16 * rsS, cp.y - 3 * rsS, 32 * rsS, 5 * rsS, 2 * rsS); ctx.fill();
+        for (let i = 0; i < 3; i++) {
+          const wx = cp.x + (i - 1) * 10 * rsS;
+          ctx.fillStyle = '#f4c542'; ctx.beginPath(); ctx.ellipse(wx, cp.y - 8 * rsS, 6 * rsS, 3 * rsS, 0, 0, 7); ctx.fill();
+          circle(wx - 1.5 * rsS, cp.y - 8 * rsS, 1.1 * rsS, '#c9a227');
+        }
+        break;
+      }
+      case 'cake': {
+        const dp = project(x + 0.22, y + 0.92);
+        ctx.fillStyle = '#fff0f5'; ctx.beginPath(); ctx.ellipse(dp.x, dp.y, 11 * rsS, 3 * rsS, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#c94f7c'; roundRect(dp.x - 6 * rsS, dp.y - 10 * rsS, 12 * rsS, 8 * rsS, 1.5 * rsS); ctx.fill();
+        ctx.fillStyle = '#fff5fa'; ctx.fillRect(dp.x - 0.7 * rsS, dp.y - 15 * rsS, 1.4 * rsS, 5 * rsS);
+        ctx.fillStyle = 'rgba(205,235,255,.5)'; ctx.beginPath(); ctx.arc(dp.x, dp.y, 12 * rsS, Math.PI, 0); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'furniture': {
+        const sw = facePoint(box.leftFace, 0.5, 0.32);
+        ctx.save(); ctx.translate(sw.x, sw.y); ctx.rotate(0.46365);
+        ctx.fillStyle = '#6b4426'; roundRect(-14 * rsS, -3 * rsS, 28 * rsS, 9 * rsS, 2 * rsS); ctx.fill();
+        ctx.fillStyle = '#8a5a33'; roundRect(-14 * rsS, -9 * rsS, 28 * rsS, 7 * rsS, 2 * rsS); ctx.fill();
+        ctx.restore();
+        billboard(ctx, box.topCenter.x, box.topCenter.y - 11 * rsS, 30 * rsS, 12 * rsS, st.accent, '🛋️', rsS);
+        break;
+      }
+      case 'apparel': {
+        faceQuad(ctx, box.rightFace, 0.04, 0.96, 0.77, 0.8, '#e6c15a'); // gilt trim under the sign band
+        const m = facePoint(box.leftFace, 0.5, 0.34);
+        ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(0.46365);
+        for (const dx of [-8, 8]) {
+          circle(dx * rsS, -6 * rsS, 2 * rsS, '#f0d9c0');
+          polyFill(ctx, [{ x: (dx - 3) * rsS, y: -3 * rsS }, { x: (dx + 3) * rsS, y: -3 * rsS }, { x: (dx + 5) * rsS, y: 7 * rsS }, { x: (dx - 5) * rsS, y: 7 * rsS }], '#5b2c8c');
+        }
+        ctx.restore();
+        break;
+      }
+      case 'electronics': {
+        const tc = box.topCenter;
+        ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1, 1.6 * rsS);
+        ctx.beginPath(); ctx.moveTo(tc.x, tc.y); ctx.lineTo(tc.x, tc.y - 13 * rsS); ctx.stroke();
+        ctx.fillStyle = '#dbe3ec'; ctx.beginPath(); ctx.arc(tc.x + 5 * rsS, tc.y - 13 * rsS, 6 * rsS, -0.5, 2.3); ctx.lineTo(tc.x + 5 * rsS, tc.y - 13 * rsS); ctx.closePath(); ctx.fill();
+        circle(tc.x, tc.y - 14 * rsS, 1.8 * rsS, Math.sin(now / 400 + x) > 0 ? '#ff4757' : '#ffb3ba');
+        break;
+      }
+      case 'toys': {
+        const e0 = box.top[3], e1 = box.top[2];
+        const flagCols = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#f78c6b'];
+        ctx.strokeStyle = 'rgba(60,50,40,.6)'; ctx.lineWidth = Math.max(1, 1.2 * rsS);
+        ctx.beginPath();
+        for (let i = 0; i <= 5; i++) {
+          const t = i / 5;
+          const px = e0.x + (e1.x - e0.x) * t, py = e0.y + (e1.y - e0.y) * t + Math.sin(t * Math.PI) * 5 * rsS;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        for (let i = 0; i < 5; i++) {
+          const t = (i + 0.5) / 5;
+          const px = e0.x + (e1.x - e0.x) * t, py = e0.y + (e1.y - e0.y) * t + Math.sin(t * Math.PI) * 5 * rsS;
+          polyFill(ctx, [{ x: px - 3 * rsS, y: py }, { x: px + 3 * rsS, y: py }, { x: px, y: py + 7 * rsS }], flagCols[i]);
+        }
+        const bp = project(x + 0.16, y + 0.94);
+        ctx.fillStyle = '#e63946'; roundRect(bp.x - 10 * rsS, bp.y - 8 * rsS, 8 * rsS, 8 * rsS, 1 * rsS); ctx.fill();
+        ctx.fillStyle = '#ffd166'; roundRect(bp.x - 1 * rsS, bp.y - 8 * rsS, 8 * rsS, 8 * rsS, 1 * rsS); ctx.fill();
+        ctx.fillStyle = '#2a9d8f'; roundRect(bp.x - 5.5 * rsS, bp.y - 16 * rsS, 8 * rsS, 8 * rsS, 1 * rsS); ctx.fill();
+        const bx = bp.x + 13 * rsS, by = bp.y - 24 * rsS;
+        ctx.strokeStyle = '#9aa5ad'; ctx.lineWidth = Math.max(1, 0.9 * rsS);
+        ctx.beginPath(); ctx.moveTo(bx, by + 5 * rsS); ctx.lineTo(bp.x + 5 * rsS, bp.y); ctx.stroke();
+        circle(bx, by, 5 * rsS, '#ef476f');
+        break;
+      }
     }  } else if (f.kind === 'media') {
     if (f.type === 'Newspaper') {
       const box = isoBox(ctx, x + 0.16, y + 0.24, x + 0.86, y + 0.86, 16, { top: '#8a7f68', left: '#e8e2d5', right: '#c9c0ab' });
       pitchedRoof(ctx, box.top, 6 * fitScale() * getZoom(), '#a3937a', '#8a7f68', '#e8e2d5');
       faceWindows(ctx, box.leftFace, 3, 1, x * 7 + y);
       faceWindows(ctx, box.rightFace, 3, 1, x * 11 + y);
-      drawIcon(box.front.x, box.front.y - 10, 11, '📰', 16);
     } else {
       const base = isoBox(ctx, x + 0.24, y + 0.42, x + 0.78, y + 0.86, 9, { top: '#8a3a5c', left: '#e56399', right: '#c14b7e' });
       billboard(ctx, base.topCenter.x, base.topCenter.y - 8 * fitScale() * getZoom(), 30 * fitScale() * getZoom(), 12 * fitScale() * getZoom(), '#8a3a5c', buildingEmoji(f), fitScale() * getZoom());
@@ -319,7 +445,6 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
         }
       }
       circle(apex.x, topY - 2, 4, Math.sin(now / 380 + x) > 0 ? '#ff4757' : '#ffb3ba');
-      drawIcon(base.front.x, base.front.y - 5, 10, buildingEmoji(f), 13);
     }
   } else if (f.kind === 'realestate') {
     const inset = f.type === 'Condo Development' ? 0.13 : 0.2;
@@ -342,8 +467,6 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
     faceWindows(ctx, box.leftFace, 4, 3, x * 23 + y * 11 + seed, f.type === 'Office Building' ? '#ffe9a8' : '#ffd98a');
     faceWindows(ctx, box.rightFace, 4, 3, x * 37 + y * 13 + seed, f.type === 'Office Building' ? '#ffe9a8' : '#ffd98a');
     faceQuad(ctx, box.leftFace, 0.4, 0.62, 0, 0.22, '#3d4756');
-    const tl = box.top[3];
-    drawIcon(tl.x + 4, tl.y + 12, 10, buildingEmoji(f), 13);
   } else if (f.kind === 'support') {
     const box = isoBox(ctx, x + 0.17, y + 0.26, x + 0.85, y + 0.87, 13, { top: f.type === 'R&D Lab' ? '#7fd1c0' : '#8b95a5', left: '#eef2f6', right: '#c3cedd' });
     if (f.type === 'R&D Lab') {
@@ -358,11 +481,9 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
       drawIcon(box.topCenter.x, box.topCenter.y - 23, 7, '📢', 10);
     }
     faceWindows(ctx, box.leftFace, 3, 1, x * 5 + y);
-    drawIcon(box.front.x - 10, box.front.y - 7, 10, buildingEmoji(f), 14);
   } else {
     const gcol = KIND_COLOR[f.kind] || '#888';
     const box = isoBox(ctx, x + 0.18, y + 0.22, x + 0.85, y + 0.87, 16, { top: 'rgba(0,0,0,.3)', left: gcol, right: gcol });
-    drawIcon(box.front.x, box.front.y - 9, 11, buildingEmoji(f), 16);
   }
 
   // label pill at the front vertex
@@ -441,28 +562,147 @@ export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, em
       ctx.save(); ctx.translate(c.x, c.y - 12); ctx.rotate(Math.sin(now / 900 + x) * 0.09);
       ctx.fillStyle = '#2f2a24'; ctx.fillRect(-16, -3, 36, 5); ctx.restore();
     } else {
+      const rowCols = pid === 'cotton' ? ['#7fae4e', '#6f9d43'] : pid === 'milk' ? ['#86bf5e', '#76ad50'] : ['#cfa14a', '#bd8f35'];
       for (let i = 0; i < 4; i++) {
         const g0 = y + 0.18 + i * 0.18, g1 = g0 + 0.08;
-        polyFill(ctx, [project(x + 0.12, g0), project(x + 0.88, g0), project(x + 0.88, g1), project(x + 0.12, g1)], i % 2 ? '#bd8f35' : '#cfa14a');
+        polyFill(ctx, [project(x + 0.12, g0), project(x + 0.88, g0), project(x + 0.88, g1), project(x + 0.12, g1)], rowCols[i % 2]);
       }
+      if (pid === 'cotton') for (let i = 0; i < 8; i++) {
+        const p = project(x + 0.16 + hash01(i * 7 + x) * 0.68, y + 0.2 + hash01(i * 11 + y) * 0.6);
+        circle(p.x, p.y, 2.3, '#ffffff');
+      }
+      if (pid === 'milk') [[0.32, 0.55], [0.68, 0.4]].forEach(o => {
+        const p = project(x + o[0], y + o[1]);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, 8, 4.5, 0, 0, 7); ctx.fill();
+        circle(p.x - 2, p.y, 2.4, '#333333');
+      });
     }
-    drawIcon(project(x + 0.84, y + 0.16).x, project(x + 0.84, y + 0.16).y - 8, 10, prodEmoji, 14);
     const rs2 = fitScale() * getZoom();
     ctx.font = Math.round(15 * rs2) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(emoji, c.x, c.y - 4); // company logo on the ground/roof
   } else {
-    const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, rf.kind === 'store' ? 13 : 20, { top: shadeHex(color, 1.2), left: color, right: shadeHex(color, 0.72) });
-    if (rf.kind === 'factory') {
-      const tc = box.topCenter;
-      polyFill(ctx, box.top.map(p => ({ x: tc.x + (p.x - tc.x) * 0.55, y: tc.y + (p.y - tc.y) * 0.55 })), 'rgba(255,255,255,.20)');
-    }
-    faceWindows(ctx, box.leftFace, 3, 1, x * 7 + y * 13);
     const rs = fitScale() * getZoom();
+    const isStore = rf.kind === 'store';
+    const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, isStore ? 13 : 20, { top: shadeHex(color, 1.2), left: color, right: shadeHex(color, 0.72) });
+    const tc = box.topCenter;
+    const pid = rf.productId || '';
+    if (!isStore) {
+      // factory: pitched roof for food/wood/textile lines, chimney + smoke, per-product prop
+      if (['flour', 'bread', 'cake', 'lumber', 'furniture', 'fabric', 'apparel'].includes(pid)) {
+        pitchedRoof(ctx, box.top, 7 * rs, shadeHex(color, 1.12), shadeHex(color, 0.85), shadeHex(color, 1.28));
+      }
+      isoBox(ctx, x + 0.2, y + 0.14, x + 0.32, y + 0.28, 34, { top: '#7c3a2d', left: '#b0604c', right: '#9c4a3a' });
+      const chTop = project(x + 0.26, y + 0.21);
+      for (let i = 0; i < 3; i++) {
+        const ph = ((now / 1500) + i / 3 + x * 0.13) % 1;
+        ctx.globalAlpha = 0.38 * (1 - ph);
+        circle(chTop.x + ph * 12, chTop.y - 34 - ph * 20, 4 + ph * 7, ['#eef2f6', '#dfe6ee', '#f6f8fa'][i % 3]);
+      }
+      ctx.globalAlpha = 1;
+      faceWindows(ctx, box.leftFace, 3, 1, x * 17 + y * 7, pid === 'steel' ? '#ffb35c' : '#ffe9a8');
+      faceWindows(ctx, box.rightFace, 3, 1, x * 29 + y * 11, pid === 'steel' ? '#ffb35c' : '#ffe9a8');
+      faceQuad(ctx, box.leftFace, 0.4, 0.6, 0, 0.42, '#5d4a33');
+      switch (pid) {
+        case 'flour':
+          isoBox(ctx, x + 0.78, y + 0.3, x + 0.95, y + 0.5, 27, { top: '#e8edf2', left: '#c3cedd', right: '#9fb0c4' });
+          break;
+        case 'cheese':
+          isoBox(ctx, x + 0.03, y + 0.62, x + 0.15, y + 0.8, 9, { top: '#dbeafe', left: '#f4f6fa', right: '#b9c9dc' });
+          isoBox(ctx, x + 0.16, y + 0.72, x + 0.26, y + 0.88, 7, { top: '#dbeafe', left: '#f4f6fa', right: '#b9c9dc' });
+          break;
+        case 'lumber':
+          for (let i = 0; i < 3; i++) {
+            const p = project(x + 0.22, y + 0.88 + i * 0.09);
+            ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(0.46365);
+            ctx.fillStyle = '#8a5a33'; roundRect(-11 * rs, -3 * rs, 22 * rs, 6 * rs, 3 * rs); ctx.fill();
+            ctx.fillStyle = '#d9b380'; ctx.beginPath(); ctx.arc(-9 * rs, 0, 2.6 * rs, 0, 7); ctx.fill();
+            ctx.restore();
+          }
+          break;
+        case 'steel':
+          for (let i = 0; i < 4; i++) {
+            const fl = hash01(x * 13 + i * 7 + Math.floor(now / 130));
+            ctx.globalAlpha = 0.5 + fl * 0.5;
+            circle(chTop.x + (hash01(i * 31 + x) - 0.5) * 8 * rs, chTop.y - 36 * rs - fl * 8 * rs, (1.2 + fl * 1.4) * rs, '#ffb35c');
+          }
+          ctx.globalAlpha = 1;
+          break;
+        case 'plastic':
+          isoBox(ctx, x + 0.6, y + 0.08, x + 0.79, y + 0.29, 15, { top: '#d7e6ee', left: '#aebfd2', right: '#8aa2ba' });
+          isoBox(ctx, x + 0.79, y + 0.2, x + 0.96, y + 0.4, 12, { top: '#d7e6ee', left: '#aebfd2', right: '#8aa2ba' });
+          break;
+        case 'circuit':
+        case 'electronics': {
+          ctx.strokeStyle = '#5a6472'; ctx.lineWidth = Math.max(1.4, 2 * rs);
+          ctx.beginPath(); ctx.moveTo(tc.x, tc.y); ctx.lineTo(tc.x, tc.y - 11 * rs); ctx.stroke();
+          ctx.fillStyle = '#d7dee8';
+          ctx.beginPath(); ctx.arc(tc.x + 5 * rs, tc.y - 11 * rs, 6 * rs, -0.4, 2.2); ctx.lineTo(tc.x + 5 * rs, tc.y - 11 * rs); ctx.closePath(); ctx.fill();
+          circle(tc.x, tc.y - 12 * rs, 1.8 * rs, Math.sin(now / 400 + x) > 0 ? '#ff4757' : '#ffb3b0');
+          break;
+        }
+        case 'cake':
+        case 'toys': {
+          const e0 = box.top[3], e1 = box.top[2];
+          const flagCols = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#f78c6b'];
+          ctx.strokeStyle = 'rgba(60,50,40,.6)'; ctx.lineWidth = Math.max(1, 1.2 * rs);
+          ctx.beginPath();
+          for (let i = 0; i <= 5; i++) {
+            const tt = i / 5;
+            const px = e0.x + (e1.x - e0.x) * tt, py = e0.y + (e1.y - e0.y) * tt + Math.sin(tt * Math.PI) * 5 * rs;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          for (let i = 0; i < 5; i++) {
+            const tt = (i + 0.5) / 5;
+            const px = e0.x + (e1.x - e0.x) * tt, py = e0.y + (e1.y - e0.y) * tt + Math.sin(tt * Math.PI) * 5 * rs;
+            const fw = 6 * rs;
+            polyFill(ctx, [{ x: px - fw / 2, y: py }, { x: px + fw / 2, y: py }, { x: px, y: py + 6 * rs }], flagCols[i % flagCols.length]);
+          }
+          break;
+        }
+        case 'bread':
+        case 'apparel': {
+          const awnCol = pid === 'apparel' ? '#7b5ea7' : '#d64545';
+          for (let i = 0; i < 6; i++) faceQuad(ctx, box.leftFace, 0.3 + i * 0.07, 0.3 + (i + 1) * 0.07, 0.52, 0.72, i % 2 ? '#ffffff' : awnCol);
+          break;
+        }
+        case 'fabric':
+          isoBox(ctx, x + 0.03, y + 0.58, x + 0.2, y + 0.74, 5, { top: '#5d9691', left: '#7fb5b0', right: '#4a7a76' });
+          isoBox(ctx, x + 0.05, y + 0.6, x + 0.21, y + 0.75, 9, { top: '#a8d8d2', left: '#7fb5b0', right: '#5d9691' });
+          isoBox(ctx, x + 0.07, y + 0.62, x + 0.22, y + 0.76, 13, { top: '#d3ece8', left: '#7fb5b0', right: '#5d9691' });
+          break;
+        case 'tools':
+          isoBox(ctx, x + 0.04, y + 0.66, x + 0.2, y + 0.82, 6, { top: '#3d4756', left: '#2e3742', right: '#232b34' });
+          isoBox(ctx, x + 0.07, y + 0.69, x + 0.24, y + 0.8, 10, { top: '#4a5768', left: '#3d4756', right: '#2e3742' });
+          break;
+        case 'furniture':
+        case 'autos':
+          faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.08, 0.55, '#cfe8ff');
+          faceQuad(ctx, box.rightFace, 0.08, 0.92, 0.08, 0.55, '#a8c8e8');
+          billboard(ctx, tc.x, tc.y - 13 * rs, 30 * rs, 13 * rs, shadeHex(color, 0.72), prodEmoji, rs);
+          break;
+      }
+    } else {
+      // store: pitched roofs for most shops, signature awning + sign in corporate colour; showroom keeps full glass
+      const isShowroom = rf.type === 'Showroom';
+      if (!isShowroom && ['bread', 'cheese', 'cake', 'furniture', 'apparel'].includes(pid)) {
+        pitchedRoof(ctx, box.top, 6 * rs, shadeHex(color, 1.12), shadeHex(color, 0.85), shadeHex(color, 1.28));
+      }
+      faceQuad(ctx, box.rightFace, 0.06, 0.94, 0.8, 1.0, shadeHex(color, 0.8));
+      faceText(ctx, box.rightFace, 0.5, 0.9, -0.46365, prodEmoji, 9 * rs, '#ffffff');
+      if (isShowroom) {
+        faceQuad(ctx, box.leftFace, 0.08, 0.92, 0.06, 0.6, '#cfe8ff');
+        faceQuad(ctx, box.rightFace, 0.08, 0.5, 0.06, 0.6, '#a8c8e8');
+      } else {
+        for (let i = 0; i < 8; i++) faceQuad(ctx, box.leftFace, i / 8, (i + 1) / 8, 0.52, 0.76, i % 2 ? '#ffffff' : shadeHex(color, 0.85));
+        faceQuad(ctx, box.leftFace, 0.22, 0.78, 0.06, 0.48, '#bfe3ff');
+      }
+      faceQuad(ctx, box.rightFace, 0.62, 0.9, 0.05, 0.5, '#8a4a33');
+    }
     ctx.font = Math.round(15 * rs) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(emoji, box.topCenter.x, box.topCenter.y + 1); // logo painted on the roof
-    drawIcon(box.front.x, box.front.y - 10, 11, prodEmoji, 15);
-  }
-  ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(emoji, box.topCenter.x, box.topCenter.y + 1); // company logo painted on the roof
+  }  ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const shortName = rivalName.split(' ')[0];
   let lbl = shortName + ' · ' + (rf.productId ? S.P[rf.productId].name : rf.type);
   if (lbl.length > 18) lbl = lbl.slice(0, 17) + '…';
