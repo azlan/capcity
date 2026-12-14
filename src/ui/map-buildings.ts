@@ -1,6 +1,6 @@
 /* Isometric building rendering: one painter per facility, drawn in grid order by map.ts. */
 import * as S from '../sim/index.js';
-import type { Facility } from '../sim/index.js';
+import type { Facility, RivalFacility } from '../sim/index.js';
 import { G } from './app-state.js';
 import { PROD_EMOJI, KIND_COLOR } from './format.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
@@ -233,5 +233,64 @@ export function drawBuilding(ctx: any, f: Facility, now: number): void {
     ctx.closePath(); ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  ctx.restore();
+}
+
+function shadeHex(hex: string, f: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f)), g = Math.min(255, Math.round(((n >> 8) & 255) * f)), b = Math.min(255, Math.round((n & 255) * f));
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+/** Rival-owned facility: same iso language as player buildings, but in the rival's corporate colour. */
+export function drawRivalBuilding(ctx: any, rf: RivalFacility, color: string, emoji: string, now: number): void {
+  bindCtx(ctx);
+  const { x, y } = rf;
+  const c = project(x + 0.5, y + 0.5);
+  const fv = project(x + 1, y + 1);
+  ctx.save();
+  ctx.fillStyle = 'rgba(20,35,25,.25)';
+  ctx.beginPath(); ctx.ellipse(c.x + 4, fv.y - 4, 30, 8, 0, 0, 7); ctx.fill();
+  const prodEmoji = rf.productId ? (PROD_EMOJI[rf.productId] || emoji) : emoji;
+  if (rf.kind === 'primary') {
+    const pid = rf.productId || '';
+    const ground = pid === 'timber' ? '#527f3d' : (pid === 'iron' || pid === 'copper') ? '#9a8f82' : pid === 'crude' ? '#8d8577' : '#a9c46a';
+    polyFill(ctx, tileDiamond(x, y, 0.07), ground);
+    if (pid === 'timber') {
+      const tone = seasonTone(G.game.day);
+      [[0.32, 0.34], [0.62, 0.28], [0.48, 0.58]].forEach(o => { const p = project(x + o[0], y + o[1]); drawTree(p.x, p.y + 4, 0.85, tone); });
+    } else if (pid === 'iron' || pid === 'copper') {
+      const corners = tileDiamond(x, y, 0.2);
+      const apex = { x: c.x, y: c.y - 13 };
+      polyFill(ctx, [apex, corners[1], corners[2]], '#8d8276');
+      polyFill(ctx, [apex, corners[2], corners[3]], '#776c5f');
+      polyFill(ctx, [apex, corners[3], corners[0]], '#94887a');
+    } else if (pid === 'crude') {
+      ctx.strokeStyle = '#4a4238'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(c.x - 15, c.y + 10); ctx.lineTo(c.x, c.y - 12); ctx.lineTo(c.x + 15, c.y + 10); ctx.stroke();
+      ctx.save(); ctx.translate(c.x, c.y - 12); ctx.rotate(Math.sin(now / 900 + x) * 0.09);
+      ctx.fillStyle = '#2f2a24'; ctx.fillRect(-16, -3, 36, 5); ctx.restore();
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const g0 = y + 0.18 + i * 0.18, g1 = g0 + 0.08;
+        polyFill(ctx, [project(x + 0.12, g0), project(x + 0.88, g0), project(x + 0.88, g1), project(x + 0.12, g1)], i % 2 ? '#bd8f35' : '#cfa14a');
+      }
+    }
+    drawIcon(project(x + 0.84, y + 0.16).x, project(x + 0.84, y + 0.16).y - 8, 10, prodEmoji, 14);
+  } else {
+    const box = isoBox(ctx, x + 0.16, y + 0.2, x + 0.86, y + 0.86, rf.kind === 'store' ? 13 : 20, { top: shadeHex(color, 1.2), left: color, right: shadeHex(color, 0.72) });
+    if (rf.kind === 'factory') {
+      const tc = box.topCenter;
+      polyFill(ctx, box.top.map(p => ({ x: tc.x + (p.x - tc.x) * 0.55, y: tc.y + (p.y - tc.y) * 0.55 })), 'rgba(255,255,255,.20)');
+    }
+    faceWindows(ctx, box.leftFace, 3, 1, x * 7 + y * 13);
+    drawIcon(box.front.x, box.front.y - 10, 11, prodEmoji, 15);
+  }
+  ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let lbl = emoji + ' ' + (rf.productId ? S.P[rf.productId].name : rf.type);
+  if (lbl.length > 14) lbl = lbl.slice(0, 13) + '…';
+  const lw = Math.min(84, ctx.measureText(lbl).width + 12);
+  ctx.fillStyle = 'rgba(18,24,38,.78)';
+  roundRect(fv.x - lw / 2, fv.y + 1, lw, 13, 6); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.fillText(lbl, fv.x, fv.y + 8);
   ctx.restore();
 }

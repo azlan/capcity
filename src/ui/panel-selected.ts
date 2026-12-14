@@ -19,15 +19,33 @@ export function renderSelected() {
   const body = $('selBody');
   const f = G.game.facilities.find(v => v.id === G.selectedFacilityId);
   if (!f) {
-    $('selTitle').textContent = G.selectedTile ? 'Empty plot · ' + S.CITIES[G.currentCity].name + ' · ' + S.districtAt(G.selectedTile.x, G.selectedTile.y, G.currentCity) : 'Nothing selected';
-    if (G.selectedTile) {
-      const t = S.trafficAt(G.selectedTile.x, G.selectedTile.y, G.currentCity);
+    const selTile = G.selectedTile || (G.selectedBuildIdx !== null ? G.hoverTile : null); // live hover preview while placing
+    const rfEntry = selTile ? G.game.rivals.flatMap(r => (r.facilities || []).map(fac => ({ r, fac }))).find(e => (e.fac.cityId || 0) === G.currentCity && e.fac.x === selTile.x && e.fac.y === selTile.y) : undefined;
+    if (rfEntry && selTile) {
+      const rf = rfEntry.fac;
+      $('selTitle').textContent = rfEntry.r.emoji + ' ' + rfEntry.r.name + ' · ' + rf.type;
+      const rp = rf.productId ? rfEntry.r.products[rf.productId] : null;
+      body.innerHTML = '<dl class="kv"><dt>Owner</dt><dd>' + rfEntry.r.emoji + ' ' + rfEntry.r.name + ' (' + rfEntry.r.personality + ')</dd>' +
+        '<dt>Building</dt><dd>' + rf.type + (rf.productId ? ' · ' + S.P[rf.productId].name : '') + '</dd>' +
+        '<dt>Built</dt><dd>Day ' + rf.builtDay + '</dd>' +
+        (rp ? '<dt>Their price</dt><dd>' + fmtPrice(rp.price) + '/u</dd><dt>Their quality</dt><dd>' + Math.round(rp.quality) + '</dd>' : '') +
+        '</dl><p>🦖 Rival-owned plot — they claimed it first. Rivals keep expanding onto free plots every few weeks, so the best centre plots go fast. Buy 50%+ of their shares to take over by force.</p>';
+      return;
+    }
+    $('selTitle').textContent = selTile ? 'Empty plot · ' + S.CITIES[G.currentCity].name + ' · ' + S.districtAt(selTile.x, selTile.y, G.currentCity) : 'Nothing selected';
+    if (selTile) {
+      const t = S.trafficAt(selTile.x, selTile.y, G.currentCity);
       const tip = t > 1.2 ? '⭐ Prime retail location! A Store here will sell far more.'
         : t > 0.9 ? 'Decent foot traffic — stores work here.'
         : 'Quiet plot — fine for farms/factories, weak for stores.';
-      body.innerHTML = '<dl class="kv"><dt>District</dt><dd>' + S.CITIES[G.currentCity].name + ' · ' + S.districtAt(G.selectedTile.x, G.selectedTile.y, G.currentCity) + '</dd>' +
+      const placingOpt = G.selectedBuildIdx !== null ? S.ALL_BUILD[G.selectedBuildIdx] : null;
+      const isHQTile = G.currentCity === 0 && ((selTile.x === 0 && selTile.y === 0) || (selTile.x === S.MAP_W - 1 && selTile.y === 0) || (selTile.x === 0 && selTile.y === S.MAP_H - 1));
+      const verdict = placingOpt
+        ? '<p>' + (isHQTile ? '🚫 Rival HQ plot — cannot build here.' : G.game.cash >= placingOpt.cost ? '✅ Can build <strong>' + placingOpt.type + (placingOpt.product ? ' · ' + S.P[placingOpt.product].name : '') + '</strong> here for ' + fmt$(placingOpt.cost) + '.' : '⚠️ Cannot afford <strong>' + placingOpt.type + '</strong> here — needs ' + fmt$(placingOpt.cost) + ', you have ' + fmt$(G.game.cash) + '.') + '</p>'
+        : '';
+      body.innerHTML = '<dl class="kv"><dt>District</dt><dd>' + S.CITIES[G.currentCity].name + ' · ' + S.districtAt(selTile.x, selTile.y, G.currentCity) + '</dd>' +
         '<dt>Foot traffic</dt><dd>×' + t.toFixed(2) + '</dd></dl><p>' + tip + '</p>' +
-        '<p class="muted">Pick a building card below, then click this plot to build.</p>';
+        '<p class="muted">Pick a building card below, then click this plot to build.</p>' + verdict;
     } else {
       $('selTitle').textContent = 'Nothing selected';
       body.innerHTML = '<p class="muted">Click a building on the map to manage it, or pick a card below and click an empty plot to build.</p>' +

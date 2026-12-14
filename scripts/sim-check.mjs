@@ -3,7 +3,11 @@ import assert from 'node:assert';
 
 const build = (s, ty, p, x, y, c = 0) => {
   const o = S.ALL_BUILD.findIndex(v => v.type === ty && v.product === p);
-  const r = S.buildFacility(s, o, x, y, c);
+  // rivals may already occupy the requested plot: scan forward for a free one in the same city
+  const occ = new Set([...s.facilities, ...s.rivals.flatMap(r => r.facilities || [])].filter(f => (f.cityId || 0) === c).map(f => f.x + ',' + f.y));
+  let xx = x, yy = y;
+  while (occ.has(xx + ',' + yy)) { xx++; if (xx >= S.MAP_W) { xx = 0; yy = (yy + 1) % S.MAP_H; } }
+  const r = S.buildFacility(s, o, xx, yy, c);
   assert(r.ok, `build ${ty}/${p}: ${r.reason}`);
   return r.facility;
 };
@@ -216,6 +220,29 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   assert.strictEqual(b.lastShare, 0, 'empty store reports 0 share');
   assert(a.lastSold > 0, 'stocked store sells');
   console.log('15 locked-city + empty-store share OK');
+}
+
+// 16. Land competition: 4x map, rivals seeded on plots, race to expand, build-on-rival-plot rejected
+{
+  assert.strictEqual(S.MAP_W * S.MAP_H, 432, '4x land (24x18)');
+  const s = S.createState();
+  const all = s.rivals.flatMap(r => r.facilities);
+  assert(all.length >= 12, 'rivals seeded with facilities: ' + all.length);
+  const keys = all.map(f => f.cityId + ',' + f.x + ',' + f.y);
+  assert.strictEqual(new Set(keys).size, keys.length, 'no overlapping rival plots');
+  const rf0 = all[0];
+  const bad = S.buildFacility(s, S.ALL_BUILD.findIndex(v => v.type === 'Store' && v.product === 'bread'), rf0.x, rf0.y, rf0.cityId);
+  assert.strictEqual(bad.ok, false, 'cannot build on rival plot');
+  const before = all.length;
+  for (let i = 0; i < 180; i++) S.simulateDay(s);
+  const after = s.rivals.flatMap(r => r.facilities).length;
+  assert(after > before, `rivals expanded onto new plots (${before} -> ${after})`);
+  assert.strictEqual(S.unlockCity(s, 1).ok, true);
+  s.rivals.forEach(r => {
+    const inCity = (r.facilities || []).filter(f => f.cityId === 1).length;
+    assert(inCity >= 2, 'rival seeded in newly unlocked Portside: ' + r.name + ' has ' + inCity);
+  });
+  console.log('16 land competition OK (' + before + ' -> ' + after + ' rival plots in 180d)');
 }
 
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

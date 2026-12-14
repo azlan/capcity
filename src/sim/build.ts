@@ -1,7 +1,7 @@
 import { ALL_BUILD, UPGRADES, RESERVABLE, CITIES, P, LOAN_AMOUNT } from './data.js';
 import { trafficAt } from './geo.js';
 import type { GameState, Facility } from './state.js';
-import { facilityValue, upgradeCost, addToPool, nextId, ensurePhase2State } from './state.js';
+import { facilityValue, upgradeCost, addToPool, nextId, ensurePhase2State, seedRivalCity } from './state.js';
 
 // ---------- Building ----------
 export interface ActionResult { ok: boolean; reason?: string; message?: string; facility?: Facility }
@@ -10,7 +10,8 @@ export function buildFacility(s: GameState, optIndex: number, x: number, y: numb
   const opt = ALL_BUILD[optIndex];
   if (!opt) return { ok: false, reason: 'Unknown building' };
   if (s.cash < opt.cost) return { ok: false, reason: 'Not enough cash ($' + opt.cost.toLocaleString() + ' needed)' };
-  if (s.facilities.some(f => f.x === x && f.y === y && (f.cityId || 0) === cityId)) return { ok: false, reason: 'Plot occupied' };
+  if (s.facilities.some(f => f.x === x && f.y === y && (f.cityId || 0) === cityId) ||
+      (s.rivals || []).some(r => (r.facilities || []).some(f => (f.cityId || 0) === cityId && f.x === x && f.y === y))) return { ok: false, reason: 'Plot occupied' };
   if (cityId >= (s.citiesUnlocked || 1)) return { ok: false, reason: 'City locked — unlock it from the city tabs first' };
   s.cash -= opt.cost;
   const f = {
@@ -106,6 +107,7 @@ export function unlockCity(s: GameState, cityId: number): ActionResult {
   const cost = cityUnlockCost(s, cityId);
   if (s.cash < cost) return { ok: false, reason: 'Expansion costs ' + cost.toLocaleString() + ' — not enough cash' };
   s.cash -= cost; s.citiesUnlocked = cityId + 1;
+  seedRivalCity(s, cityId); // rivals stake their claim in the new city too
   s.notices.push({ text: CITIES[cityId].emoji + ' You expanded into ' + CITIES[cityId].name + '! ' + CITIES[cityId].blurb, kind: 'good' });
   return { ok: true };
 }

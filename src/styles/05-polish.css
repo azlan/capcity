@@ -14,10 +14,12 @@ body { background: linear-gradient(180deg, #cfdef3 0, #eef1f6 300px); background
 /* Fit the whole iso map (incl. ticker below) inside the viewport height */
 #map { width: 100%; height: min(calc(100vh - 240px), 760px); min-height: 300px; }
 /* Zoom controls overlay */
-#zoomCtl { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; background: rgba(20,33,61,.88); border-radius: 999px; padding: 6px 8px; box-shadow: 0 4px 14px rgba(10,15,30,.35); z-index: 6; }
-#zoomCtl button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 17px; font-weight: 800; cursor: pointer; line-height: 1; }
+#zoomCtl { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; background: rgba(20,33,61,.88); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 6px; box-shadow: 0 4px 14px rgba(10,15,30,.35); z-index: 6; backdrop-filter: blur(6px); }
+#zoomCtl button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; line-height: 1; display: flex; align-items: center; justify-content: center; padding: 0; flex: 0 0 auto; }
 #zoomCtl button:hover { background: var(--gold); color: #231a02; }
-#zoomLabel { color: #ffe9b0; font-size: 12.5px; font-weight: 800; min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+#zoomLabel { color: #ffe9b0; font-size: 13px; font-weight: 800; min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+#zoomCtl button.mineonly { font-size: 17px; }
+#zoomCtl button.mineonly.active { background: var(--gold); color: #231a02; }
 /* Sidebar jump-nav (sticky quick scroll to sections) */
 #jumpNav { position: sticky; top: 74px; z-index: 20; padding: 10px 14px; }
 #jumpNav h2 { margin-bottom: 8px; }

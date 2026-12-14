@@ -9,7 +9,7 @@ let zoom = 1;
 let panX = 0, panY = 0;
 let canvasW = 960, canvasH = 720;
 export function setCanvasSize(w: number, h: number): void { canvasW = w; canvasH = h; }
-export function fitScale(): number { return Math.min(canvasW / 1005, canvasH / 582); }
+export function fitScale(): number { return Math.min(canvasW / 1980, canvasH / 1030); } // 24x18 city extent + margins
 export function getZoom(): number { return zoom; }
 export function getPan(): Pt { return { x: panX, y: panY }; }
 export function setPan(x: number, y: number): void { panX = x; panY = y; }

@@ -1,6 +1,6 @@
 import { PRODUCTS, P, ALL_BUILD, CITIES, WIN_NET_WORTH, LOAN_RATE } from './data.js';
 import { trafficAt, cityOf } from './geo.js';
-import { ensurePhase2State, facilityValue, netWorth, supportBonus, mediaBonus, capacityOf, qualityOf, seasonFactorFor, monthName, addToPool, takeFromPool } from './state.js';
+import { ensurePhase2State, facilityValue, netWorth, supportBonus, mediaBonus, capacityOf, qualityOf, seasonFactorFor, monthName, addToPool, takeFromPool, seedRivalFacility, PRIMARY_FOR } from './state.js';
 import { updateStocks } from './stocks.js';
 import type { GameState } from './state.js';
 
@@ -155,7 +155,9 @@ export function simulateDay(s: GameState): void {
       s.rivals.forEach(r => {
         if (r.takenOver) return;
         const rp = r.products[p.id];
-        rivalWeight += weightOf(rp.price, rp.quality, 0.55 + rp.brand / 110, p.elasticity, p.refPrice) * rp.strength * city.rivalFactor;
+        if (!rp) return;
+        const mapStores = (r.facilities || []).filter(f => f.kind === 'store' && f.productId === p.id && (f.cityId || 0) === cid).length;
+        rivalWeight += weightOf(rp.price, rp.quality, 0.55 + rp.brand / 110, p.elasticity, p.refPrice) * rp.strength * (0.25 * city.rivalFactor + mapStores);
       });
       let playerWeight = 0;
       const storeWeights = stores.map(f => {
@@ -265,6 +267,25 @@ export function simulateDay(s: GameState): void {
         rp.price = Math.max(p.refPrice * 0.55, Math.min(p.refPrice * 1.5, rp.price));
         if (Math.random() < 0.25) rp.brand = Math.min(100, rp.brand + 2);
       });
+      // Land race: weekly profit from mapped stores, then (every ~3 weeks) claim another plot.
+      let income = 0;
+      (r.facilities || []).forEach(f => {
+        if (f.kind === 'store' && f.productId && P[f.productId]) income += P[f.productId].demand * P[f.productId].refPrice * 0.032 * s.macro;
+      });
+      income -= (r.facilities || []).length * 75;
+      r.cash = (r.cash || 0) + income * 7;
+      const weekIdx = Math.floor(s.day / 7);
+      const ri = s.rivals.indexOf(r);
+      if ((weekIdx + ri) % 3 === 0) {
+        const cid = (weekIdx + ri) % (s.citiesUnlocked || 1);
+        const pattern: ('store' | 'factory' | 'primary')[] = ['store', 'factory', 'primary', 'store'];
+        const kind = pattern[(r.facilities?.length || 0) % 4];
+        const playerStores = s.facilities.filter(f => f.kind === 'store' && (f.cityId || 0) === cid).sort((a, b) => b.soldTotal - a.soldTotal);
+        const contest = playerStores[0]?.productId || ['bread', 'electronics', 'apparel'][ri % 3];
+        const product = kind === 'primary' ? (PRIMARY_FOR[contest] || contest) : contest;
+        const opt = ALL_BUILD.find(o => o.kind === kind && o.product === product);
+        if (opt && r.cash >= opt.cost * 1.3) seedRivalFacility(s, r, cid, kind, product);
+      }
     });
   }
 

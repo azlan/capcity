@@ -2,7 +2,7 @@ import * as S from '../sim/index.js';
 import { G } from './app-state.js';
 import { $, fmt$, fmtPrice, fmtStock, fmt, PROD_EMOJI } from './format.js';
 import { toast } from './feedback.js';
-import { facilityAt, isRivalTile, canvas, cancelPlacing } from './map.js';
+import { facilityAt, isRivalTile, rivalFacilityAt, canvas, cancelPlacing } from './map.js';
 import { renderSelected } from './panel-selected.js';
 
 export function renderHeader() {
@@ -93,7 +93,8 @@ export function renderCityTabs() {
   $('cityTabs').innerHTML = S.CITIES.map((c, i) => {
     const unlocked = i < (G.game.citiesUnlocked || 1);
     const count = G.game.facilities.filter(f => (f.cityId || 0) === i).length;
-    if (unlocked) return '<button class="citytab' + (i === G.currentCity ? ' active' : '') + '" data-city="' + i + '">' + c.emoji + ' ' + c.name + ' · ' + count + '🏢</button>';
+    const rcount = G.game.rivals.reduce((a, r) => a + (r.facilities || []).filter(f => (f.cityId || 0) === i).length, 0);
+    if (unlocked) return '<button class="citytab' + (i === G.currentCity ? ' active' : '') + '" data-city="' + i + '">' + c.emoji + ' ' + c.name + ' · ' + count + '🏢' + (rcount ? ' · ' + rcount + '🦖' : '') + '</button>';
     return '<button class="citytab locked" data-city="' + i + '" data-locked="1">🔒 ' + c.emoji + ' ' + c.name + ' · ' + fmt$(c.unlockCost) + '</button>';
   }).join('') + '<span class="muted" style="align-self:center">' + S.CITIES[G.currentCity].blurb + '</span>';
 }
@@ -210,7 +211,7 @@ $('stocksList').addEventListener('click', ev => {
 export function findEmptyTile(prefer) {
   const empties: { x: number; y: number }[] = [];
   for (let y = 0; y < S.MAP_H; y++) for (let x = 0; x < S.MAP_W; x++) {
-    if (!facilityAt(x, y) && !isRivalTile(x, y)) empties.push({ x, y });
+    if (!facilityAt(x, y) && !rivalFacilityAt(x, y) && !isRivalTile(x, y)) empties.push({ x, y });
   }
   if (!empties.length) return null;
   if (prefer === 'busy') empties.sort((a, b) => S.trafficAt(b.x, b.y, G.currentCity) - S.trafficAt(a.x, a.y, G.currentCity));

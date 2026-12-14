@@ -6,7 +6,7 @@ import { $, fmt$, KIND_COLOR } from './format.js';
 import { toast } from './feedback.js';
 import { bindCtx, hash01, circle, drawTree, drawIcon, roundRect, seasonTone } from './primitives.js';
 import { project, unproject, tileDiamond, polyFill, polyPath, isoBox, faceQuad, getZoom, setZoom, resetCamera, getPan, setPan, setCanvasSize, fitScale } from './iso.js';
-import { drawBuilding } from './map-buildings.js';
+import { drawBuilding, drawRivalBuilding } from './map-buildings.js';
 import { renderAll, renderBuild } from './panels.js';
 import { renderSelected } from './panel-selected.js';
 
@@ -32,14 +32,21 @@ window.addEventListener('resize', () => { resizeCanvas(); if (!userZoomed) { res
 export function facilityAt(x: number, y: number) {
   return G.game.facilities.find(f => f.x === x && f.y === y && (f.cityId || 0) === G.currentCity);
 }
+export function rivalFacilityAt(x: number, y: number) {
+  for (const r of G.game.rivals) {
+    const f = (r.facilities || []).find(f => (f.cityId || 0) === G.currentCity && f.x === x && f.y === y);
+    if (f) return { rival: r, facility: f };
+  }
+  return null;
+}
 export const RIVAL_TILES = [
-  { x: 0, y: 0, emoji: '🦖' }, { x: 11, y: 0, emoji: '🚀' }, { x: 0, y: 8, emoji: '🎩' },
+  { x: 0, y: 0, emoji: '🦖' }, { x: 23, y: 0, emoji: '🚀' }, { x: 0, y: 17, emoji: '🎩' },
 ];
 export function isRivalTile(x: number, y: number): boolean {
   return G.currentCity === 0 && RIVAL_TILES.some(t => t.x === x && t.y === y);
 }
 function districtColor(x: number, y: number): string {
-  if (x >= 10) return '#c9d4e4';
+  if (x >= 22) return '#c9d4e4';
   if (x <= 1) return '#a9d69a';
   const t = S.trafficAt(x, y, G.currentCity);
   if (t > 1.25) return '#ffe3a3';
@@ -49,11 +56,13 @@ function districtColor(x: number, y: number): string {
 
 // Irregular blocks over the logical plots (bands with staggered segment widths).
 const BLOCK_BANDS = [
-  { y0: 0, y1: 2, segs: [[0, 3], [3, 6], [6, 9], [9, 12]] },
-  { y0: 2, y1: 4, segs: [[0, 3], [3, 6], [6, 9], [9, 12]] },
-  { y0: 4, y1: 6, segs: [[0, 3], [3, 6], [6, 9], [9, 12]] },
-  { y0: 6, y1: 9, segs: [[0, 3], [3, 6], [6, 9], [9, 12]] },
-]; // vertical streets align at gx = 3, 6, 9 in every band so roads (and car lanes) are continuous
+  { y0: 0, y1: 3, segs: [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]] },
+  { y0: 3, y1: 6, segs: [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]] },
+  { y0: 6, y1: 9, segs: [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]] },
+  { y0: 9, y1: 12, segs: [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]] },
+  { y0: 12, y1: 15, segs: [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]] },
+  { y0: 15, y1: 18, segs: [[0, 3], [3, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, 21], [21, 24]] },
+]; // vertical streets align at gx = 3,6,9,... in every band so roads (and car lanes) are continuous
 interface CityBlock { x0: number; x1: number; y0: number; y1: number; idx: number }
 const BLOCKS: CityBlock[] = [];
 BLOCK_BANDS.forEach(b => b.segs.forEach(sg => BLOCKS.push({ x0: sg[0], x1: sg[1], y0: b.y0, y1: b.y1, idx: BLOCKS.length })));
@@ -73,7 +82,7 @@ const trafficAgents: TrafficAgent[] = [];
 for (let i = 0; i < 15; i++) {
   const alongX = i < 9;
   const dir = i % 2 ? 1 : -1;
-  const laneBase = alongX ? [2, 4, 6][i % 3] : [3, 6, 9][i % 3];
+  const laneBase = alongX ? [3, 6, 9, 12, 15][i % 5] : [3, 6, 9, 12, 15, 18, 21][i % 7];
   trafficAgents.push({
     along: alongX ? 'x' : 'y', dir, lane: laneBase + (dir > 0 ? -0.08 : 0.08),
     speed: 0.32 + hash01(i * 3.7) * 0.5, off: hash01(i * 9.1) * 14,
@@ -83,7 +92,7 @@ for (let i = 0; i < 15; i++) {
 for (let i = 0; i < 18; i++) {
   trafficAgents.push({
     along: 'x', dir: 1,
-    lane: [2, 4, 6][i % 3] + (i % 2 ? 0.24 : -0.24),
+    lane: [3, 6, 9, 12, 15][i % 5] + (i % 2 ? 0.24 : -0.24),
     speed: 0.35 + hash01(i * 5.3) * 0.4, off: hash01(i * 4.9) * 8,
     color: CAR_COLORS[i % CAR_COLORS.length], ped: true, span: 1.2 + hash01(i * 6.1) * 2.2, base: hash01(i * 7.7) * 8,
   });
@@ -287,10 +296,10 @@ export function draw(now: number): void {
   }
   // island plinth under the city (diorama base + soft shadow)
   {
-    const isl = [project(-1.6, -1.6), project(13.6, -1.6), project(13.6, 10.6), project(-1.6, 10.6)];
+    const isl = [project(-1.6, -1.6), project(25.6, -1.6), project(25.6, 19.6), project(-1.6, 19.6)];
     const skirt = isl.map(p => ({ x: p.x, y: p.y + 16 }));
     ctx.fillStyle = 'rgba(20,40,25,.35)';
-    const shB = project(13.6, 10.6);
+    const shB = project(25.6, 19.6);
     ctx.beginPath(); ctx.ellipse(shB.x, shB.y + 14, 470 * getZoom(), 48 * getZoom(), 0, 0, 7); ctx.fill();
     polyPath(ctx, [isl[3], isl[2], skirt[2], skirt[3]]); ctx.fillStyle = '#55744a'; ctx.fill();
     polyPath(ctx, [isl[1], isl[2], skirt[2], skirt[1]]); ctx.fillStyle = '#44603c'; ctx.fill();
@@ -302,15 +311,15 @@ export function draw(now: number): void {
   const RW = 0.19;
   const roadRect = (x0: number, y0: number, x1: number, y1: number) =>
     polyFill(ctx, [project(x0, y0), project(x1, y0), project(x1, y1), project(x0, y1)], '#565d66');
-  [2, 4, 6].forEach(gy => roadRect(-0.25, gy - RW, S.MAP_W + 0.25, gy + RW));
-  [3, 6, 9].forEach(gx => roadRect(gx - RW, -0.25, gx + RW, S.MAP_H + 0.25));
+  [3, 6, 9, 12, 15].forEach(gy => roadRect(-0.25, gy - RW, S.MAP_W + 0.25, gy + RW));
+  [3, 6, 9, 12, 15, 18, 21].forEach(gx => roadRect(gx - RW, -0.25, gx + RW, S.MAP_H + 0.25));
   roadRect(-0.25, -0.25, S.MAP_W + 0.25, RW);
   roadRect(-0.25, S.MAP_H - RW, S.MAP_W + 0.25, S.MAP_H + 0.25);
   roadRect(-0.25, -0.25, RW, S.MAP_H + 0.25);
   roadRect(S.MAP_W - RW, -0.25, S.MAP_W + 0.25, S.MAP_H + 0.25);
   const roadSegs: [number, number, number, number][] = [
-    [0, 2, S.MAP_W, 2], [0, 4, S.MAP_W, 4], [0, 6, S.MAP_W, 6],
-    [3, 0, 3, S.MAP_H], [6, 0, 6, S.MAP_H], [9, 0, 9, S.MAP_H],
+    [0, 3, S.MAP_W, 3], [0, 6, S.MAP_W, 6], [0, 9, S.MAP_W, 9], [0, 12, S.MAP_W, 12], [0, 15, S.MAP_W, 15],
+    [3, 0, 3, S.MAP_H], [6, 0, 6, S.MAP_H], [9, 0, 9, S.MAP_H], [12, 0, 12, S.MAP_H], [15, 0, 15, S.MAP_H], [18, 0, 18, S.MAP_H], [21, 0, 21, S.MAP_H],
   ];
   // centre dashes along roads
   ctx.strokeStyle = 'rgba(245,215,110,.5)'; ctx.lineWidth = 2;
@@ -325,7 +334,7 @@ export function draw(now: number): void {
   });
   // main avenue double yellow
   ctx.strokeStyle = 'rgba(245,200,60,.75)'; ctx.lineWidth = 2;
-  [3.93, 4.07].forEach(gy => { const a = project(0, gy), b = project(S.MAP_W, gy); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); });
+  [8.93, 9.07].forEach(gy => { const a = project(0, gy), b = project(S.MAP_W, gy); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); });
 
   // blocks
   const BLOCK_TINTS = ['rgba(255,255,255,.10)', 'rgba(120,90,40,.07)', 'rgba(40,100,60,.08)', 'rgba(70,110,160,.08)', 'rgba(0,0,0,.05)'];
@@ -379,7 +388,7 @@ export function draw(now: number): void {
     }
   }
   // crosswalks at main junctions
-  [3, 5, 8].forEach(gx => [2, 4, 6].forEach(gy => {
+  [3, 9, 15, 21].forEach(gx => [3, 9, 15].forEach(gy => {
     for (let i = 0; i < 5; i++) polyFill(ctx, [project(gx - 0.34 + i * 0.16, gy - 0.2), project(gx - 0.22 + i * 0.16, gy - 0.2), project(gx - 0.22 + i * 0.16, gy + 0.2), project(gx - 0.34 + i * 0.16, gy + 0.2)], 'rgba(255,255,255,.5)');
     for (let i = 0; i < 5; i++) polyFill(ctx, [project(gx - 0.2, gy - 0.34 + i * 0.16), project(gx + 0.2, gy - 0.34 + i * 0.16), project(gx + 0.2, gy - 0.22 + i * 0.16), project(gx - 0.2, gy - 0.22 + i * 0.16)], 'rgba(255,255,255,.5)');
   }));
@@ -387,37 +396,41 @@ export function draw(now: number): void {
   // hover ground highlight (before buildings)
   if (G.hoverTile) {
     const { x, y } = G.hoverTile;
-    const occ = facilityAt(x, y) || isRivalTile(x, y);
+    const occ = facilityAt(x, y) || rivalFacilityAt(x, y) || isRivalTile(x, y);
     ctx.fillStyle = G.selectedBuildIdx !== null ? (occ ? 'rgba(230,57,70,.30)' : 'rgba(46,204,113,.28)') : 'rgba(255,255,255,.20)';
     polyFill(ctx, tileDiamond(x, y, 0.03), ctx.fillStyle as string);
   }
   const tone = seasonTone(G.game.day);
+  const rivalFacMap = new Map<string, { rf: any; rival: any }>();
+  G.game.rivals.forEach(r => (r.facilities || []).forEach(f => { if ((f.cityId || 0) === G.currentCity) rivalFacMap.set(f.x + ',' + f.y, { rf: f, rival: r }); }));
   // painter order: back tiles (small x+y) first
   for (let sidx = 0; sidx <= S.MAP_W + S.MAP_H - 2; sidx++) {
     for (let x = Math.max(0, sidx - (S.MAP_H - 1)); x <= Math.min(S.MAP_W - 1, sidx); x++) {
       const y = sidx - x;
       const f = facilityAt(x, y);
-      if (G.currentCity === 1 && x === 11 && !f) drawWater(x, y, now);
-      if (!f && !isRivalTile(x, y)) {
-        if (x >= 10 && hash01(x * 37 + y * 101) < 0.55 && !(G.currentCity === 1 && x === 11)) drawContainers(x, y);
-        if (S.trafficAt(x, y, G.currentCity) > 1.0 && hash01(x * 91 + y * 57) < 0.5) drawParkingLot(x, y);
+      const rfEntry = rivalFacMap.get(x + ',' + y);
+      if (G.currentCity === 1 && x === S.MAP_W - 1 && !f && !rfEntry) drawWater(x, y, now);
+      if (!f && !rfEntry && !isRivalTile(x, y)) {
+        if (x >= S.MAP_W - 2 && hash01(x * 37 + y * 101) < 0.55 && !(G.currentCity === 1 && x === S.MAP_W - 1)) drawContainers(x, y);
+        if (S.trafficAt(x, y, G.currentCity) > 1.12 && hash01(x * 91 + y * 57) < 0.22) drawParkingLot(x, y);
         if (x <= 3 && hash01(x * 91 + y * 57) < 0.5) {
           const p1 = project(x + 0.32, y + 0.36), p2 = project(x + 0.68, y + 0.62);
           drawTree(p1.x, p1.y + 4, 0.85, tone); drawTree(p2.x, p2.y + 4, 0.7, tone);
           if (hash01(x * 17 + y * 23) < 0.6) { const bp = project(x + 0.5, y + 0.8); circle(bp.x - 5, bp.y, 4.2, tone.dark); circle(bp.x + 4, bp.y + 1, 3.4, tone.light); }
         }
       }
-      if (G.currentCity === 0) {
+      if (G.currentCity === 0 && !G.mineOnly) {
         const ri = RIVAL_TILES.findIndex(t => t.x === x && t.y === y);
         if (ri >= 0) drawRivalHQ(x, y, ri);
       }
+      if (rfEntry && !G.mineOnly) drawRivalBuilding(ctx, rfEntry.rf, rfEntry.rival.color, rfEntry.rival.emoji, now);
       if (f) drawBuilding(ctx, f, now);
     }
   }
   // hover outline + placement ghost (after buildings)
   if (G.hoverTile) {
     const { x, y } = G.hoverTile;
-    const occ = facilityAt(x, y) || isRivalTile(x, y);
+    const occ = facilityAt(x, y) || rivalFacilityAt(x, y) || isRivalTile(x, y);
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
     polyPath(ctx, tileDiamond(x, y, 0.02)); ctx.stroke();
     if (G.selectedBuildIdx !== null && !occ) {
@@ -470,8 +483,15 @@ function canvasTile(ev: any): { x: number; y: number } | null {
   if (x < 0 || y < 0 || x >= S.MAP_W || y >= S.MAP_H) return null;
   return { x, y };
 }
-canvas.addEventListener('mousemove', (ev: any) => { G.hoverTile = canvasTile(ev); });
-canvas.addEventListener('mouseleave', () => { G.hoverTile = null; });
+canvas.addEventListener('mousemove', (ev: any) => {
+  const prev = G.hoverTile;
+  G.hoverTile = canvasTile(ev);
+  if (G.selectedBuildIdx !== null && (prev?.x !== G.hoverTile?.x || prev?.y !== G.hoverTile?.y)) renderSelected(); // live plot preview while placing
+});
+canvas.addEventListener('mouseleave', () => {
+  G.hoverTile = null;
+  if (G.selectedBuildIdx !== null) renderSelected();
+});
 canvas.addEventListener('contextmenu', (ev: any) => {
   ev.preventDefault();
   if (G.selectedBuildIdx !== null) cancelPlacing();
@@ -496,6 +516,10 @@ function syncZoomLabel(): void {
 $('btnZoomIn').addEventListener('click', () => { userZoomed = true; setZoom(getZoom() * 1.25, cssW / 2, cssH / 2); syncZoomLabel(); });
 $('btnZoomOut').addEventListener('click', () => { userZoomed = true; setZoom(getZoom() / 1.25, cssW / 2, cssH / 2); syncZoomLabel(); });
 $('btnZoomReset').addEventListener('click', () => { userZoomed = false; resetCamera(); syncZoomLabel(); });
+$('btnMineOnly').addEventListener('click', () => {
+  G.mineOnly = !G.mineOnly;
+  $('btnMineOnly').classList.toggle('active', G.mineOnly);
+});
 canvas.addEventListener('wheel', (ev: any) => {
   ev.preventDefault();
   if (ev.deltaY === 0) return;
@@ -548,4 +572,5 @@ export function cancelPlacing(): void {
   $('placeHint').classList.add('hidden');
   canvas.style.cursor = 'pointer';
   renderBuild();
+  renderSelected();
 }

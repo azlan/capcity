@@ -63,7 +63,7 @@ export function takeoverRival(s: GameState, rivalId: string): ActionResult {
   if (s.cash < cost) return { ok: false, reason: 'Buyout premium is $' + Math.round(cost).toLocaleString() + ' — not enough cash' };
   const liquidation = r.sharesOut * r.price * 0.30;
   s.cash += liquidation - cost;
-  r.takenOver = true; r.sharesOwned = 0;
+  r.takenOver = true; r.sharesOwned = 0; r.facilities = []; // liquidated: its land plots are free again
   PRODUCTS.forEach(p => { s.brand[p.id].awareness = Math.min(100, s.brand[p.id].awareness + 8); });
   s.notices.push({ text: '🚨 HOSTILE TAKEOVER COMPLETE! ' + r.name + ' is yours. Competitor eliminated, assets liquidated (+$' + Math.round(liquidation).toLocaleString() + ' after buyout costs), their brands now boost yours.', kind: 'good' });
   return { ok: true };
