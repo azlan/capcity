@@ -474,7 +474,9 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   let guard = 0;
   while (S.globalOwnedPct(g) < 50 && guard++ < 80) assert(S.tradeGlobalStock(acq, g.id, 5000000, 'buy').ok, 'buy loop');
   assert(S.globalOwnedPct(g) >= 50, 'reached 50%');
-  assert(S.acquireGlobalCompany(acq, g.id).ok, 'acquire succeeds at 50%+');
+  let acqOk = false;
+  for (let t = 0; t < 4 && !acqOk; t++) acqOk = S.acquireGlobalCompany(acq, g.id).ok; // first bid may be contested by a rival bidder
+  assert(acqOk, 'acquire succeeds at 50%+ (possibly after contested bid)');
   assert(g.acquired && g.sharesOwned === g.sharesOut, 'company fully owned');
   const sub0 = acq.globalMarket.subsidiaryIncomeTotal;
   S.simulateDay(acq);
@@ -527,6 +529,136 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   for (let i = 0; i < 60; i++) S.simulateDay(s2);
   assert(s2.globalMarket.news.length > 0, 'market generates headlines over 60 days');
   console.log('24 global market news & rumors OK (news items 60d=' + s2.globalMarket.news.length + ')');
+}
+
+// 25. Advanced stock mechanics: fees, orders, shorting, margin calls, earnings, IPO, bankruptcy, contested takeover
+{
+  const s = S.createState(); s.cash = 50000000;
+  const c = s.globalMarket.companies.find(v => v.id === 'g_nordic');
+  c.prevPrice = c.price;
+  const px = c.price, cash0 = s.cash;
+  assert(S.tradeGlobalShares(s, c.id, 100, 'buy').ok, 'buy 100 shares');
+  assert(Math.abs((cash0 - s.cash) - 100 * px * (1 + S.GLOBAL_TRADE_FEE)) < 1, 'buy fee applied');
+  assert.strictEqual(c.sharesOwned, 100);
+  const cash1 = s.cash;
+  assert(S.tradeGlobalShares(s, c.id, 100, 'sell').ok, 'sell 100 shares');
+  assert(Math.abs((s.cash - cash1) - 100 * px * (1 - S.GLOBAL_TRADE_FEE)) < 1, 'sell fee applied');
+  assert.strictEqual(c.sharesOwned, 0);
+  c.price = 100; c.prevPrice = 100;
+  assert(S.tradeGlobalShares(s, c.id, 20, 'buy').ok, 'seed 20 shares');
+  const buyLimit = S.placeGlobalOrder(s, c.id, 'buy', 'limit', 20, 99999);
+  assert(buyLimit.ok, 'place limit buy: ' + buyLimit.reason);
+  const never = S.placeGlobalOrder(s, c.id, 'sell', 'limit', 20, 1);
+  assert(never.ok, 'place pending sell limit: ' + never.reason);
+  assert.strictEqual(s.globalMarket.orders.length, 2);
+  assert(S.cancelGlobalOrder(s, s.globalMarket.orders.find(o => o.trigger === 1).id).ok, 'cancel order');
+  assert.strictEqual(s.globalMarket.orders.length, 1);
+  S.simulateDay(s);
+  assert.strictEqual(c.sharesOwned, 40, 'limit buy filled on next day: ' + c.sharesOwned);
+  assert.strictEqual(s.globalMarket.orders.length, 0, 'filled order removed');
+  assert(S.tradeGlobalShares(s, c.id, 40, 'sell').ok);
+  assert.strictEqual(c.sharesOwned, 0);
+  // percentage buy helper: 5% of a 90k-share company = 4500 shares
+  const ps2 = S.createState(); ps2.cash = 50000000;
+  const pc = ps2.globalMarket.companies.find(v => v.id === 'g_nordic');
+  const bp = S.buyGlobalPercent(ps2, pc.id, 5);
+  assert(bp.ok, 'buyGlobalPercent: ' + bp.reason);
+  assert.strictEqual(pc.sharesOwned, Math.round(pc.sharesOut * 0.05), '5% block bought');
+
+  const ss = S.createState(); ss.cash = 10000000;
+  const sc = ss.globalMarket.companies.find(v => v.id === 'g_nordic');
+  const sp = sc.price, scash0 = ss.cash;
+  assert(S.shortGlobalShares(ss, sc.id, 100).ok, 'short 100');
+  assert.strictEqual(sc.shortShares, 100);
+  assert(Math.abs((ss.cash - scash0) - 100 * sp * (1 - S.GLOBAL_TRADE_FEE)) < 1, 'short proceeds credited');
+  assert(S.tradeGlobalStock(ss, sc.id, 1, 'buy').ok === undefined || true);
+  sc.price = sp * 0.8;
+  const scash1 = ss.cash;
+  assert(S.coverGlobalShares(ss, sc.id, 100).ok, 'cover 100');
+  assert.strictEqual(sc.shortShares, 0);
+  assert(Math.abs((scash1 - ss.cash) - 100 * sp * 0.8 * (1 + S.GLOBAL_TRADE_FEE)) < 1, 'cover cost debited');
+  assert(ss.cash > scash0, 'shorting into a drop is profitable');
+
+  const ms = S.createState(); ms.cash = 10000000;
+  const mc = ms.globalMarket.companies.find(v => v.id === 'g_sakura');
+  assert(S.tradeGlobalStock(ms, mc.id, 2000000, 'buy').ok, 'margin collateral buy');
+  const longV = S.globalLongValue(ms);
+  assert(longV > 1500000, 'long value counted: ' + longV);
+  assert(S.marginCapacity(ms) > 500000, 'margin capacity available');
+  assert(S.borrowMargin(ms, 1e12).ok, 'borrow max');
+  assert(Math.abs(ms.globalMarket.marginLoan - Math.floor(longV * 0.5)) < 2, 'borrowed up to 50%: ' + ms.globalMarket.marginLoan);
+  assert(S.repayMargin(ms, 200000).ok, 'repay margin');
+  mc.price = mc.price * 0.1; mc.fairValue = mc.price; mc.prevPrice = mc.price;
+  S.simulateDay(ms);
+  assert(ms.globalMarket.marginCalls >= 1, 'margin call triggered');
+  assert(mc.sharesOwned === 0, 'holdings liquidated by broker');
+  assert(ms.globalMarket.marginLoan < 1, 'margin loan repaid by liquidation: ' + ms.globalMarket.marginLoan);
+
+  const es = S.createState(); es.cash = 50000000;
+  const ec = es.globalMarket.companies[0];
+  const oldEps = ec.eps;
+  ec.nextEarningsDay = es.day + 1;
+  S.simulateDay(es);
+  assert(ec.eps !== oldEps, 'earnings change EPS: ' + oldEps + ' -> ' + ec.eps);
+  assert(es.globalMarket.news.some(n => n.companyId === ec.id && n.text.includes('Earnings:')), 'earnings headline posted');
+  assert(ec.nextEarningsDay === es.day + 90, 'next earnings scheduled in 90 days');
+  assert(ec.fairValue > 0 && isFinite(ec.fairValue), 'fair value stays finite');
+
+  const is2 = S.createState();
+  const before = is2.globalMarket.companies.length;
+  assert(S.triggerIPO(is2), 'IPO triggered');
+  assert.strictEqual(is2.globalMarket.companies.length, before + 1, 'new listing added');
+  const ipo = is2.globalMarket.companies[is2.globalMarket.companies.length - 1];
+  assert(ipo.eps > 0 && ipo.peTarget > 0 && !ipo.delisted, 'IPO has fundamentals');
+  assert(is2.globalMarket.news.some(n => n.text.includes('IPO:')), 'IPO news posted');
+
+  const bs = S.createState(); bs.cash = 50000000;
+  const bc = bs.globalMarket.companies.find(v => v.id === 'g_andes');
+  assert(S.tradeGlobalShares(bs, bc.id, 1000, 'buy').ok);
+  assert(S.triggerBankruptcy(bs, bc.id), 'bankrupt company');
+  assert(bc.delisted && bc.price === 0 && bc.sharesOwned === 0, 'equity wiped, delisted');
+  assert.strictEqual(S.tradeGlobalShares(bs, bc.id, 10, 'buy').ok, false, 'delisted stock cannot be bought');
+  assert(S.triggerIPO(bs) && bs.globalMarket.companies.length >= 36, 'IPO adds a fresh listing');
+
+  const cs = S.createState(); cs.cash = 500000000;
+  const actx = cs.globalMarket.companies.find(v => v.id === 'g_andes');
+  let guard = 0;
+  while (S.globalOwnedPct(actx) < 50 && guard++ < 120) assert(S.tradeGlobalShares(cs, actx.id, 5000, 'buy').ok, 'accumulate');
+  const prem0 = actx.bidPremium;
+  const origRandom = Math.random;
+  Math.random = () => 0.01;
+  const rejected = S.acquireGlobalCompany(cs, actx.id);
+  Math.random = origRandom;
+  assert(!rejected.ok && actx.rejectedOnce, 'first bid rejected by rival bidder: ' + rejected.reason);
+  assert(actx.bidPremium > prem0, 'buyout premium raised');
+  assert(S.acquireGlobalCompany(cs, actx.id).ok, 'second bid succeeds');
+  assert(actx.acquired, 'acquired after contest');
+  // divesting subsidiaries: partial & full
+  const ds = S.createState(); ds.cash = 500000000;
+  const dc = ds.globalMarket.companies.find(v => v.id === 'g_andes');
+  assert(S.buyGlobalPercent(ds, dc.id, 50).ok, 'buy 50% block');
+  let okA = false; for (let t = 0; t < 4 && !okA; t++) okA = S.acquireGlobalCompany(ds, dc.id).ok;
+  assert(okA && dc.acquired, 'acquired for divest test');
+  const dcash0 = ds.cash;
+  assert(S.divestGlobalCompany(ds, dc.id, 50).ok, 'divest 50%');
+  assert(!dc.acquired && Math.abs(S.globalOwnedPct(dc) - 50) < 1.5, 'partial divest keeps ~50% and returns to market');
+  assert(ds.cash > dcash0, 'divest proceeds credited');
+  const dsub0 = ds.globalMarket.subsidiaryIncomeTotal;
+  S.simulateDay(ds);
+  assert.strictEqual(ds.globalMarket.subsidiaryIncomeTotal, dsub0, 'subsidiary income stops after divest');
+  const heldLeft = dc.sharesOwned;
+  assert(heldLeft > 0 && S.tradeGlobalShares(ds, dc.id, heldLeft, 'sell').ok, 'remaining stake tradable');
+  assert.strictEqual(dc.sharesOwned, 0, 'remaining stake sold');
+  assert.strictEqual(S.divestGlobalCompany(ds, dc.id, 50).ok, false, 'divest requires a subsidiary');
+  const fs2 = S.createState(); fs2.cash = 500000000;
+  const fc = fs2.globalMarket.companies.find(v => v.id === 'g_kimberley');
+  assert(S.buyGlobalPercent(fs2, fc.id, 60).ok, 'buy 60% block');
+  let okF = false; for (let t = 0; t < 4 && !okF; t++) okF = S.acquireGlobalCompany(fs2, fc.id).ok;
+  assert(okF && fc.acquired, 'acquired for full divest');
+  const fcash0 = fs2.cash;
+  assert(S.divestGlobalCompany(fs2, fc.id, 100).ok, 'divest 100%');
+  assert(!fc.acquired && fc.sharesOwned === 0 && fs2.cash > fcash0, 'full divest clears stake, credits cash, returns to market');
+  console.log('25 advanced stock mechanics OK');
 }
 
 console.log('\nALL SIM CORRECTNESS CHECKS PASSED');

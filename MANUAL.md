@@ -119,8 +119,13 @@ Switch to **🌍 Global Markets** (tab under the top bar) for the overseas stock
 - **35 foreign companies** across 10 sectors — Technology, Automotive, Materials, Energy, Finance, Healthcare, Logistics, Consumer, Telecom and Utilities — from Japan, USA, Germany, UK, Norway, Chile, Singapore and more.
 - Prices move **every game day** with volatility, momentum, mean reversion, a world index, and occasional **sector shocks** (whole industries rally or sell off after global news).
 - **Market News & Rumors feed** on the page: company headlines (earnings beats/misses, contract wins, probes, downgrades…) move that stock, and **rumors** push a stock modestly until they resolve 2–4 days later as ✅ **confirmed** (bigger move) or ❌ **denied** (price snaps back). The latest headline also shows on the company's card.
-- Buy/sell in $250K / $1M / all blocks; holdings show ownership %, current value and unrealised P&L; **dividends** pay monthly (1.2–4% annual yields).
-- **Acquire an overseas company:** buy 50%+ of its shares, then click **🚩 Acquire** to buy the remaining float at a 15% premium. Wholly-owned subsidiaries stop trading and pay their daily profit (~$5K–$21K/day) straight into cash.
+- **Buy % slider** on each card (and in the Details panel): slide to pick a percentage of the whole company and buy it in one order — no repeated clicking. Quick $250K/$1M/250K-sell/all-sell buttons and a custom share count in Details are also available.
+- **Trading costs & orders:** 0.2% commission each way; place **limit/stop** buy/sell orders in the Details panel (they fill automatically when the price crosses your trigger) and cancel open orders there.
+- **Shorting & margin:** open shorts (max 50% of float) to profit from falling prices, cover to realise P&L; borrow up to 50% of your stock portfolio value on margin at 8%/yr — if your loan exceeds 65% of collateral a **margin call** liquidates holdings.
+- **Fundamentals & earnings:** every card shows P/E, EPS, yield and market cap; companies report **quarterly earnings** (EPS beat/miss moves fair value and the stock), occasionally **IPO** (new listings) or go **bankrupt/delisted** wiping shareholders out.
+- **Acquire an overseas company:** buy 50%+ of its shares, then click **🚩 Acquire** to buy the remaining float at a premium (a rival bidder may contest your first bid and raise the price). Wholly-owned subsidiaries stop trading and pay their daily profit (~$5K–$21K/day) straight into cash.
+- **Sell a subsidiary again:** on an acquired company's card (or its Details panel) use **Sell 25% / 50% / Sell all**. It spins back onto the exchange, the sold shares turn into cash (0.2% fee, big blocks move the price down slightly), you keep any unsold stake as normal tradable shares, and daily subsidiary income stops.
+- Sort/filter the page by sector, search name or ticker, and sort by day change, market cap, P/E, yield or name.
 - The game keeps running while the page is open; the top bar (cash, net worth, speed) stays visible. Switch back with **🏙️ City**.
 
 ## Saving

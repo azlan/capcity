@@ -30,13 +30,18 @@ export interface GlobalCompany {
   sharesOut: number; sharesOwned: number; costBasis: number; // cost of currently held shares
   price: number; prevPrice: number; fairValue: number; momentum: number; volatility: number;
   dividendYield: number; baseProfit: number; acquired: boolean; history: number[];
+  eps: number; peTarget: number; nextEarningsDay: number;
+  shortShares: number; shortProceeds: number;
+  bidPremium: number; rejectedOnce?: boolean; delisted?: boolean; ipoDay?: number;
 }
-export interface GlobalNewsItem { id: string; day: number; kind: 'good' | 'bad' | 'rumor' | 'confirm' | 'deny'; companyId?: string; text: string }
+export interface GlobalOrder { id: string; companyId: string; side: 'buy' | 'sell'; type: 'limit' | 'stop'; shares: number; trigger: number; placedDay: number }
+export interface GlobalNewsItem { id: string; day: number; kind: 'good' | 'bad' | 'rumor' | 'confirm' | 'deny' | 'info'; companyId?: string; text: string }
 export interface GlobalRumor { id: string; companyId: string; direction: number; impact: number; resolveDay: number; confirm: boolean; label: string }
 export interface GlobalMarket {
   index: number; prevIndex: number; sentiment: number; companies: GlobalCompany[];
   totalDividends: number; subsidiaryIncomeTotal: number;
   news: GlobalNewsItem[]; rumors: GlobalRumor[];
+  orders: GlobalOrder[]; marginLoan: number; marginCalls: number; marginInterestTotal: number; ipoCount: number;
 }
 export interface GameState {
   day: number; cash: number; debt: number; facilities: Facility[];
@@ -93,12 +98,32 @@ const GLOBAL_DEFS = [
   { id: 'g_quantum', name: 'Quantum Dynamics', ticker: 'QDM', emoji: '🔬', sector: 'Technology', country: 'Canada', sharesOut: 90000, price: 200, volatility: 0.040, dividendYield: 0.006, baseProfit: 8000 },
   { id: 'g_sahara', name: 'Sahara Solar', ticker: 'SHS', emoji: '🌞', sector: 'Energy', country: 'Morocco', sharesOut: 70000, price: 115, volatility: 0.034, dividendYield: 0.012, baseProfit: 5600 },
 ];
+export function peForSector(sector: string): number {
+  return ({ Technology: 26, Healthcare: 22, Consumer: 18, Utilities: 13, Energy: 10, Finance: 11, Automotive: 9, Materials: 10, Logistics: 13, Telecom: 14 } as Record<string, number>)[sector] || 15;
+}
+export function initGlobalCompany(def: any, index: number): GlobalCompany {
+  const p = Math.round(def.price * (0.9 + (hash01(index * 7 + 3)) * 0.2));
+  const peTarget = Math.round(peForSector(def.sector) * (0.9 + hash01(index * 11 + 5) * 0.2) * 10) / 10;
+  const eps = Math.round((p / peTarget) * 100) / 100;
+  return {
+    ...def, sharesOwned: 0, costBasis: 0, price: p, prevPrice: p, fairValue: p, momentum: 0, acquired: false, history: [p],
+    eps, peTarget, nextEarningsDay: 20 + ((index * 9) % 60),
+    shortShares: 0, shortProceeds: 0, bidPremium: 1.15, rejectedOnce: false, delisted: false,
+  };
+}
+export const IPO_CANDIDATES = [
+  { id: 'g_nordwind', name: 'Nordwind Wind', ticker: 'NWD', emoji: '🌬️', sector: 'Utilities', country: 'Denmark', sharesOut: 60000, price: 90, volatility: 0.030, dividendYield: 0.020, baseProfit: 5000 },
+  { id: 'g_silicon', name: 'Silicon Harbor', ticker: 'SLH', emoji: '🖥️', sector: 'Technology', country: 'Taiwan', sharesOut: 85000, price: 160, volatility: 0.042, dividendYield: 0.010, baseProfit: 7500 },
+  { id: 'g_amazonia', name: 'Amazonia Agrico', ticker: 'AMZ', emoji: '🌿', sector: 'Consumer', country: 'Brazil', sharesOut: 70000, price: 70, volatility: 0.028, dividendYield: 0.025, baseProfit: 4800 },
+  { id: 'g_redsea', name: 'Red Sea Freight', ticker: 'RSF', emoji: '🛳️', sector: 'Logistics', country: 'Egypt', sharesOut: 65000, price: 95, volatility: 0.030, dividendYield: 0.022, baseProfit: 5200 },
+  { id: 'g_verde', name: 'Verde Motors', ticker: 'VRD', emoji: '🛵', sector: 'Automotive', country: 'Mexico', sharesOut: 60000, price: 80, volatility: 0.036, dividendYield: 0.012, baseProfit: 4200 },
+  { id: 'g_lumen', name: 'Lumen Grid', ticker: 'LMG', emoji: '⚡', sector: 'Utilities', country: 'Sweden', sharesOut: 55000, price: 110, volatility: 0.018, dividendYield: 0.036, baseProfit: 5200 },
+  { id: 'g_everest', name: 'Everest Bank', ticker: 'EVB', emoji: '🏔️', sector: 'Finance', country: 'Nepal', sharesOut: 50000, price: 60, volatility: 0.022, dividendYield: 0.030, baseProfit: 3600 },
+  { id: 'g_pacificbio', name: 'Pacific BioLabs', ticker: 'PBL', emoji: '🧪', sector: 'Healthcare', country: 'Australia', sharesOut: 50000, price: 140, volatility: 0.038, dividendYield: 0.005, baseProfit: 4000 },
+];
 export function createGlobalMarket(): GlobalMarket {
-  const companies: GlobalCompany[] = GLOBAL_DEFS.map((c, i) => {
-    const p = Math.round(c.price * (0.9 + (hash01(i * 7 + 3)) * 0.2));
-    return { ...c, sharesOwned: 0, costBasis: 0, price: p, prevPrice: p, fairValue: p, momentum: 0, acquired: false, history: [p] };
-  });
-  return { index: 1000, prevIndex: 1000, sentiment: 0, companies, totalDividends: 0, subsidiaryIncomeTotal: 0, news: [], rumors: [] };
+  const companies: GlobalCompany[] = GLOBAL_DEFS.map((c, i) => initGlobalCompany(c, i));
+  return { index: 1000, prevIndex: 1000, sentiment: 0, companies, totalDividends: 0, subsidiaryIncomeTotal: 0, news: [], rumors: [], orders: [], marginLoan: 0, marginCalls: 0, marginInterestTotal: 0, ipoCount: 0 };
 }
 function rivalProduct(p: Product): RivalProductStats {
   return {
@@ -282,10 +307,16 @@ export function netWorth(s: GameState): number {
   const ownFrac = ps && ps.sharesOut ? Math.max(0, Math.min(1, ps.ownedShares / ps.sharesOut)) : 1;
   let nw = Math.max(0, companyEquity(s)) * ownFrac;
   (s.rivals || []).forEach(r => { if (!r.takenOver && r.sharesOwned) nw += r.sharesOwned * (r.price || 0); });
+  let gmVal = 0, gmShort = 0;
   ((s.globalMarket && s.globalMarket.companies) || []).forEach(c => {
-    if (c.acquired) nw += c.sharesOut * (c.price || 0);
-    else if (c.sharesOwned) nw += c.sharesOwned * (c.price || 0);
+    if (c.delisted) return;
+    if (c.acquired) gmVal += c.sharesOut * (c.price || 0);
+    else {
+      if (c.sharesOwned) gmVal += c.sharesOwned * (c.price || 0);
+      if (c.shortShares) gmShort += c.shortShares * (c.price || 0);
+    }
   });
+  nw += gmVal - gmShort - ((s.globalMarket && s.globalMarket.marginLoan) || 0);
   return nw;
 }
 export function upgradeCost(f: Facility, key: string): number {
@@ -437,11 +468,15 @@ export function ensurePhase2State(s: GameState): GameState {
     if (typeof gm.subsidiaryIncomeTotal !== 'number') gm.subsidiaryIncomeTotal = 0;
     if (!Array.isArray(gm.news)) gm.news = [];
     if (!Array.isArray(gm.rumors)) gm.rumors = [];
+    if (!Array.isArray(gm.orders)) gm.orders = [];
+    if (typeof gm.marginLoan !== 'number' || !isFinite(gm.marginLoan)) gm.marginLoan = 0;
+    if (typeof gm.marginCalls !== 'number' || !isFinite(gm.marginCalls)) gm.marginCalls = 0;
+    if (typeof gm.marginInterestTotal !== 'number' || !isFinite(gm.marginInterestTotal)) gm.marginInterestTotal = 0;
+    if (typeof gm.ipoCount !== 'number' || !isFinite(gm.ipoCount)) gm.ipoCount = 0;
     GLOBAL_DEFS.forEach(def => {
       let c = gm.companies.find(v => v.id === def.id);
       if (!c) { // new company added after save was created
-        const p = Math.round(def.price * (0.9 + hash01(gm.companies.length * 7 + 3) * 0.2));
-        c = { ...def, sharesOwned: 0, costBasis: 0, price: p, prevPrice: p, fairValue: p, momentum: 0, acquired: false, history: [p] };
+        c = initGlobalCompany(def, gm.companies.length);
         gm.companies.push(c);
       }
       if (typeof c.price !== 'number' || !isFinite(c.price) || c.price <= 0) c.price = def.price;
@@ -455,6 +490,18 @@ export function ensurePhase2State(s: GameState): GameState {
       if (typeof c.baseProfit !== 'number' || !isFinite(c.baseProfit)) c.baseProfit = def.baseProfit;
       if (typeof c.acquired !== 'boolean') c.acquired = false;
       if (!Array.isArray(c.history) || !c.history.length) c.history = [c.price];
+    });
+    // normalize new market/company fields for all companies (including IPOs)
+    gm.companies.forEach((c, idx) => {
+      if (typeof c.peTarget !== 'number' || !isFinite(c.peTarget) || c.peTarget <= 0) c.peTarget = peForSector(c.sector);
+      if (typeof c.eps !== 'number' || !isFinite(c.eps) || c.eps <= 0) c.eps = Math.max(0.01, (c.price || 1) / c.peTarget);
+      if (typeof c.nextEarningsDay !== 'number' || !isFinite(c.nextEarningsDay)) c.nextEarningsDay = 30 + ((idx * 9) % 60);
+      if (typeof c.shortShares !== 'number' || !isFinite(c.shortShares)) c.shortShares = 0;
+      if (typeof c.shortProceeds !== 'number' || !isFinite(c.shortProceeds)) c.shortProceeds = 0;
+      if (typeof c.bidPremium !== 'number' || !isFinite(c.bidPremium) || c.bidPremium < 1) c.bidPremium = 1.15;
+      if (typeof c.rejectedOnce !== 'boolean') c.rejectedOnce = false;
+      if (typeof c.delisted !== 'boolean') c.delisted = false;
+      if (c.delisted) { c.price = 0; c.fairValue = 0; }
     });
   }
   seedPlayerStartPlot(s);

@@ -203,6 +203,8 @@ export function renderEventModal() {
   modal.classList.remove('hidden');
 }
 
+let gSectorSig = '';
+let stkPctVal = 5;
 export function renderGlobalPage() {
   const gm = G.game.globalMarket;
   const idxEl = $('gpIndex');
@@ -212,6 +214,7 @@ export function renderGlobalPage() {
   $('gpIndexChg').innerHTML = Math.abs(id) < 0.005 ? '' : '<span class="gc-chg ' + (id >= 0 ? 'up' : 'down') + '">' + (id >= 0 ? '▲ +' : '▼ ') + id.toFixed(2) + '%</span>';
   let port = 0, basis = 0;
   gm.companies.forEach(c => {
+    if (c.delisted) return;
     if (c.acquired) { port += c.sharesOut * c.price; basis += c.costBasis; }
     else if (c.sharesOwned) { port += c.sharesOwned * c.price; basis += c.costBasis; }
   });
@@ -222,6 +225,28 @@ export function renderGlobalPage() {
   pnlEl.style.color = pnl > 0 ? '#7ee2a8' : (pnl < 0 ? '#ff9b9b' : '');
   $('gpDiv').textContent = fmt$(gm.totalDividends || 0);
   $('gpSub').textContent = fmt$(gm.subsidiaryIncomeTotal || 0);
+  // margin bar
+  const mEl = $('gpMargin'); if (mEl) mEl.textContent = fmt$(Math.round(gm.marginLoan || 0));
+  const capEl = $('gpMarginCap'); if (capEl) capEl.textContent = fmt$(S.marginCapacity(G.game));
+  const warnEl = $('gpMarginWarn');
+  if (warnEl) {
+    const longVal = S.globalLongValue(G.game);
+    warnEl.innerHTML = (gm.marginLoan || 0) > 0 ? (gm.marginLoan > longVal * 0.5 ? '<span class="down">⚠️ Near margin call!</span>' : '<span class="muted">· 8%/yr</span>') : '';
+  }
+  // toolbar controls: sync values / sector options
+  const sectorSel = $('gSector');
+  if (sectorSel) {
+    const sig = [...new Set(gm.companies.map(c => c.sector))].sort().join('|');
+    if (gSectorSig !== sig) {
+      gSectorSig = sig;
+      const sectors = [...new Set(gm.companies.map(c => c.sector))].sort();
+      sectorSel.innerHTML = '<option value="All">All sectors</option>' + sectors.map(s => '<option value="' + s + '">' + s + '</option>').join('');
+    }
+    if (!Array.from(sectorSel.options).some((o: any) => o.value === G.globalSector)) G.globalSector = 'All';
+    if (sectorSel.value !== G.globalSector) sectorSel.value = G.globalSector;
+  }
+  const searchEl = $('gSearch'); if (searchEl && searchEl.value !== G.globalQuery) searchEl.value = G.globalQuery;
+  const sortEl = $('gSort'); if (sortEl && sortEl.value !== G.globalSort) sortEl.value = G.globalSort;
   const newsBox = $('globalNews');
   if (newsBox) {
     const items = (gm.news || []).slice(0, 12);
@@ -232,45 +257,187 @@ export function renderGlobalPage() {
   }
   const grid = $('globalGrid');
   if (!grid) return;
-  grid.innerHTML = gm.companies.map(c => {
+  const q = (G.globalQuery || '').trim().toLowerCase();
+  const dayPctOf = (c: any) => c.prevPrice ? (c.price - c.prevPrice) / c.prevPrice * 100 : 0;
+  const peOf = (c: any) => c.eps > 0 ? c.price / c.eps : 9999;
+  const list = gm.companies.filter(c => {
+    if (G.globalSector !== 'All' && c.sector !== G.globalSector) return false;
+    if (q && !(c.name.toLowerCase().includes(q) || c.ticker.toLowerCase().includes(q) || c.sector.toLowerCase().includes(q) || c.country.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  switch (G.globalSort) {
+    case 'chg-desc': list.sort((a, b) => dayPctOf(b) - dayPctOf(a)); break;
+    case 'chg-asc': list.sort((a, b) => dayPctOf(a) - dayPctOf(b)); break;
+    case 'cap-desc': list.sort((a, b) => (b.sharesOut * b.price) - (a.sharesOut * a.price)); break;
+    case 'pe-asc': list.sort((a, b) => peOf(a) - peOf(b)); break;
+    case 'yield-desc': list.sort((a, b) => b.dividendYield - a.dividendYield); break;
+    case 'name': list.sort((a, b) => a.name.localeCompare(b.name)); break;
+  }
+  const gridBusy = !!(document.activeElement && (document.activeElement as any).matches && (document.activeElement as any).matches('#globalGrid input[type="range"]'));
+  if (!gridBusy) grid.innerHTML = list.map(c => {
+    if (c.delisted) {
+      return '<div class="gcard delisted"><div class="gc-top"><span class="gc-emoji">💀</span><span class="gc-name"><b>' + c.name + '</b><span>' + c.sector + ' · ' + c.country + '</span></span><span class="gc-tick">' + c.ticker + '</span></div><div class="gc-meta"><b>Bankrupt — delisted. Shares are worthless.</b></div></div>';
+    }
     const recent = (gm.news || []).find(n => n.companyId === c.id && G.game.day - n.day <= 10);
     const newsLine = recent ? '<div class="gc-newsline ' + recent.kind + '">' + recent.text + '</div>' : '';
-    const hist = c.history && c.history.length ? c.history : [c.price];
+    const hist = (c.history && c.history.length ? c.history : [c.price]).slice(-24);
     const min = Math.min.apply(null, hist), max = Math.max.apply(null, hist);
     const span = (max - min) || 1;
     const pts = hist.map((v, i) => ((i / Math.max(1, hist.length - 1)) * 118).toFixed(1) + ',' + (31 - ((v - min) / span) * 26).toFixed(1)).join(' ');
     const rising = hist[hist.length - 1] >= hist[0];
     const sparkCol = rising ? '#1e9e62' : '#d64545';
     const pct = S.globalOwnedPct(c);
-    const dayPct = c.prevPrice ? (c.price - c.prevPrice) / c.prevPrice * 100 : 0;
+    const dayPct = dayPctOf(c);
     const pctTag = '<span class="gc-chg ' + (dayPct >= 0 ? 'up' : 'down') + '">' + (dayPct >= 0 ? '▲ +' : '▼ ') + dayPct.toFixed(2) + '%</span>';
     const val = c.acquired ? c.sharesOut * c.price : c.sharesOwned * c.price;
     const pnl2 = val - c.costBasis;
     const owned = c.sharesOwned ? '<div class="gc-meta"><span>You own <b>' + pct.toFixed(1) + '%</b> (' + c.sharesOwned.toLocaleString() + ' sh · ' + fmtCompact(val) + ')</span><span>P&amp;L <b style="color:' + (pnl2 >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (pnl2 >= 0 ? '+' : '') + fmtCompact(pnl2) + '</b></span></div>' : '';
+    const shortLine = c.shortShares ? '<div class="gc-meta"><span>🐻 Short <b>' + c.shortShares.toLocaleString() + ' sh</b> · liability ' + fmtCompact(c.shortShares * c.price) + '</span></div>' : '';
+    const pe = c.eps > 0 ? (c.price / c.eps).toFixed(1) : '—';
     let actions = '';
     if (c.acquired) {
-      actions = '<div class="gc-owned">✅ Wholly-owned subsidiary · earning +' + fmt$(c.baseProfit) + '/day</div>';
+      actions = '<div class="gc-owned">✅ Wholly-owned subsidiary · earning +' + fmt$(c.baseProfit) + '/day</div>' +
+        '<div class="gc-btns">' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="details">📈 Details</button>' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="divest" data-pct="25">💸 Sell 25%</button>' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="divest" data-pct="50">Sell 50%</button>' +
+        '<button class="mini-btn dangerous" data-gstock="' + c.id + '" data-gact="divest" data-pct="100">Sell all</button>' +
+        '</div>';
     } else {
       const canAcq = pct >= 50;
       const acqCost = S.globalAcquireCost(G.game, c.id);
       actions = '<div class="gc-btns">' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="details">📈 Details</button>' +
         '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="buy" data-amt="250000">Buy $250K</button>' +
         '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="buy" data-amt="1000000">Buy $1M</button>' +
         '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="sell" data-amt="250000"' + (c.sharesOwned ? '' : ' disabled') + '>Sell $250K</button>' +
         '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="sell" data-amt="' + Math.max(1, Math.round(c.sharesOwned * c.price)) + '"' + (c.sharesOwned ? '' : ' disabled') + '>Sell all</button>' +
-        '<button class="mini-btn acquire" data-gstock="' + c.id + '" data-gact="acquire" data-amt="0"' + (canAcq ? '' : ' disabled') + ' title="' + (canAcq ? 'Buy out remaining shareholders at +15% premium' : 'Own 50%+ to acquire') + '">🚩 ' + (canAcq ? 'Acquire ' + fmtCompact(isFinite(acqCost) ? acqCost : 0) : 'Acquire (need 50%)') + '</button>' +
+        '<button class="mini-btn acquire" data-gstock="' + c.id + '" data-gact="acquire" data-amt="0"' + (canAcq ? '' : ' disabled') + ' title="' + (canAcq ? 'Buy out remaining shareholders (rivals may bid against you)' : 'Own 50%+ to acquire') + '">🚩 ' + (canAcq ? 'Acquire ' + fmtCompact(isFinite(acqCost) ? acqCost : 0) : 'Acquire (need 50%)') + '</button>' +
         '</div>';
+      const pctPick = (G.globalBuyPct && G.globalBuyPct[c.id]) || 5;
+      const pctSh = Math.min(Math.round(c.sharesOut * pctPick / 100), Math.max(0, c.sharesOut - c.sharesOwned));
+      const pctCost = pctSh * c.price * (1 + S.GLOBAL_TRADE_FEE);
+      actions += '<div class="gc-pct" title="Slide to choose what percentage of the whole company to buy in one order">' +
+        '<span class="gc-pct-t">Buy %</span>' +
+        '<input type="range" min="0.5" max="100" step="0.5" value="' + pctPick + '" data-pct-slider="' + c.id + '" aria-label="Percent of company to buy">' +
+        '<span class="gc-pct-v" data-pct-label="' + c.id + '">' + pctPick + '% · ' + fmtCompact(pctSh) + ' sh · ' + fmtCompact(pctCost) + '</span>' +
+        '<button class="mini-btn" data-gstock="' + c.id + '" data-gact="buypct">Buy ' + pctPick + '%</button></div>';
     }
     return '<div class="gcard' + (c.acquired ? ' acq' : '') + '">' +
       '<div class="gc-top"><span class="gc-emoji">' + c.emoji + '</span><span class="gc-name"><b>' + c.name + '</b><span>' + c.sector + ' · ' + c.country + '</span></span><span class="gc-tick">' + c.ticker + '</span></div>' +
       '<div class="gc-mid"><span class="gc-price"><strong>' + fmtStock(c.price) + '</strong>' + pctTag + '</span>' +
       '<svg class="gc-spark" viewBox="0 0 118 34" preserveAspectRatio="none"><polyline fill="none" stroke="' + sparkCol + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + pts + '"/></svg></div>' +
-      '<div class="gc-meta"><span>Div yield <b>' + (c.dividendYield * 100).toFixed(1) + '%</b></span><span>Mkt cap <b>' + fmtCompact(c.sharesOut * c.price) + '</b></span><span>Profit ~<b>' + fmtCompact(c.baseProfit) + '/d</b></span></div>' +
-      '<div class="gc-own' + (c.acquired ? ' full' : '') + '"><div style="width:' + Math.min(100, pct) + '%"></div></div>' + owned + newsLine + actions +
+      '<div class="gc-meta"><span>Div yield <b>' + (c.dividendYield * 100).toFixed(1) + '%</b></span><span>P/E <b>' + pe + '</b></span><span>EPS <b>$' + (c.eps || 0).toFixed(2) + '</b></span><span>Mkt cap <b>' + fmtCompact(c.sharesOut * c.price) + '</b></span></div>' +
+      '<div class="gc-own' + (c.acquired ? ' full' : '') + '"><div style="width:' + Math.min(100, pct) + '%"></div></div>' + owned + shortLine + newsLine + actions +
       '</div>';
-  }).join('');
+  }).join('') || '<div class="gn-empty">No companies match your filter.</div>';
+  renderStockModal();
 }
 
+function drawStockChart(c: any): void {
+  const cvs = $('stockChart');
+  if (!cvs) return;
+  const ctx = cvs.getContext('2d');
+  const W = cvs.width, H = cvs.height;
+  ctx.clearRect(0, 0, W, H);
+  const hist = (c.history && c.history.length ? c.history : [c.price || 0]).slice(-120);
+  const padL = 54, padR = 12, padT = 14, padB = 22;
+  const min0 = Math.min.apply(null, hist), max0 = Math.max.apply(null, hist);
+  const lo = min0 * 0.985, hi = Math.max(max0 * 1.015, lo + 0.01);
+  const x = (i: number) => padL + (i / Math.max(1, hist.length - 1)) * (W - padL - padR);
+  const y = (v: number) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+  ctx.font = '10px "Segoe UI", system-ui, sans-serif'; ctx.fillStyle = '#8b97a8'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * (g / 4);
+    const yy = y(v);
+    ctx.strokeStyle = g === 0 ? '#d9e1ee' : '#e6edf6'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
+    ctx.fillText('$' + v.toFixed(v >= 100 ? 0 : 2), padL - 6, yy);
+  }
+  const rising = hist[hist.length - 1] >= hist[0];
+  const lineCol = rising ? '#169c5b' : '#d94b4b';
+  ctx.beginPath();
+  hist.forEach((v: number, i: number) => { if (i === 0) ctx.moveTo(x(i), y(v)); else ctx.lineTo(x(i), y(v)); });
+  ctx.lineTo(x(hist.length - 1), H - padB); ctx.lineTo(x(0), H - padB); ctx.closePath();
+  const grad = ctx.createLinearGradient(0, padT, 0, H - padB);
+  grad.addColorStop(0, rising ? 'rgba(22,156,91,.22)' : 'rgba(217,75,75,.22)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad; ctx.fill();
+  ctx.beginPath();
+  hist.forEach((v: number, i: number) => { if (i === 0) ctx.moveTo(x(i), y(v)); else ctx.lineTo(x(i), y(v)); });
+  ctx.strokeStyle = lineCol; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+  const lx = x(hist.length - 1), ly = y(hist[hist.length - 1]);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(lx, ly, 4, 0, 7); ctx.fill();
+  ctx.fillStyle = lineCol; ctx.beginPath(); ctx.arc(lx, ly, 2.6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#8b97a8'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  ctx.fillText(hist.length + ' trading days', padL, H - 4);
+  ctx.textAlign = 'right';
+  ctx.fillText('latest $' + (c.price || 0).toFixed(2), W - padR, H - 4);
+}
+
+export function renderStockModal() {
+  const modal = $('stockModal');
+  if (!modal) return;
+  const id = G.openStockId;
+  if (!id) { modal.classList.add('hidden'); return; }
+  const gm = G.game.globalMarket;
+  const c = gm && gm.companies.find(v => v.id === id);
+  if (!c) { G.openStockId = null; modal.classList.add('hidden'); return; }
+  $('stkName').textContent = c.emoji + ' ' + c.name + ' (' + c.ticker + ')';
+  $('stkSub').textContent = c.sector + ' · ' + c.country + (c.acquired ? ' · subsidiary' : c.delisted ? ' · delisted' : '');
+  $('stkPrice').textContent = c.delisted ? '$0.00' : fmtStock(c.price);
+  const dayPct = c.prevPrice ? (c.price - c.prevPrice) / c.prevPrice * 100 : 0;
+  $('stkChg').innerHTML = c.delisted ? '' : '<span class="gc-chg ' + (dayPct >= 0 ? 'up' : 'down') + '">' + (dayPct >= 0 ? '▲ +' : '▼ ') + dayPct.toFixed(2) + '%</span>';
+  const pe = c.eps > 0 ? (c.price / c.eps).toFixed(1) : '—';
+  const hist = c.history || [c.price];
+  const lo = Math.min.apply(null, hist), hi = Math.max.apply(null, hist);
+  $('stkFunds').innerHTML = '<span>Mkt cap <b>' + fmtCompact(c.sharesOut * c.price) + '</b></span><span>P/E <b>' + pe + '</b></span><span>EPS <b>$' + (c.eps || 0).toFixed(2) + '</b></span><span>Div yield <b>' + ((c.dividendYield || 0) * 100).toFixed(1) + '%</b></span><span>History range <b>$' + (c.delisted ? '0' : lo.toFixed(2)) + '–$' + hi.toFixed(2) + '</b></span>';
+  let posHtml = '';
+  if (c.acquired) posHtml = '✅ Wholly-owned subsidiary — pays +' + fmt$(c.baseProfit) + '/day.';
+  else if (c.delisted) posHtml = '💀 Bankrupt — delisted, shares worthless.';
+  else {
+    if (c.sharesOwned) {
+      const val = c.sharesOwned * c.price, pnl = val - c.costBasis;
+      posHtml += 'Long: <b>' + c.sharesOwned.toLocaleString() + ' shares</b> (' + S.globalOwnedPct(c).toFixed(1) + '%) · value ' + fmt$(val) + ' · P&L <b style="color:' + (pnl >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (pnl >= 0 ? '+' : '') + fmt$(pnl) + '</b><br>';
+    }
+    if (c.shortShares) {
+      const liab = c.shortShares * c.price, pnl = c.shortProceeds - liab;
+      posHtml += '🐻 Short: <b>' + c.shortShares.toLocaleString() + ' shares</b> · liability ' + fmt$(liab) + ' · P&L <b style="color:' + (pnl >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (pnl >= 0 ? '+' : '') + fmt$(pnl) + '</b><br>';
+    }
+    if (!c.sharesOwned && !c.shortShares) posHtml = 'No position yet — buy shares and reach 50%+ to unlock acquisition.';
+  }
+  $('stkPos').innerHTML = '<div>' + posHtml + '</div>';
+  const recNews = (gm.news || []).filter(n => n.companyId === c.id).slice(0, 6);
+  $('stkNews').innerHTML = recNews.length ? recNews.map(n => '<div class="gn-item ' + n.kind + '"><span class="gn-day">Day ' + n.day + '</span><span class="gn-text">' + n.text + '</span></div>').join('') : '<div class="st-empty">No recent headlines for this company.</div>';
+  const orders = (gm.orders || []).filter(o => o.companyId === c.id);
+  $('stkOrders').innerHTML = orders.length ? orders.map(o => '<div class="st-order"><span>' + (o.type === 'limit' ? 'Limit' : 'Stop') + ' ' + o.side + ' ' + o.shares.toLocaleString() + ' @ $' + o.trigger.toFixed(2) + '</span><button class="mini-btn" data-cancelorder="' + o.id + '">✕</button></div>').join('') : '<div class="st-empty">No open orders.</div>';
+  const own = $('stkOwnPanel');
+  if (own) {
+    if (c.acquired) own.innerHTML = '<h4>Subsidiary</h4><div class="st-empty">Wholly-owned — pays +' + fmt$(c.baseProfit) + '/day. Sell part or all on the exchange below; daily income stops when you divest.</div>' +
+      '<div class="st-row" style="margin-top:6px">' +
+      '<button class="mini-btn" data-stk-divest="25">💸 Sell 25%</button>' +
+      '<button class="mini-btn" data-stk-divest="50">Sell 50%</button>' +
+      '<button class="mini-btn dangerous" data-stk-divest="100">Sell all</button>' +
+      '</div>';
+    else if (c.delisted) own.innerHTML = '<h4>Delisted</h4><div class="st-empty">Bankrupt — no longer tradable.</div>';
+    else {
+      const pct = S.globalOwnedPct(c);
+      const canAcq = pct >= 50;
+      const acqCost = S.globalAcquireCost(G.game, c.id);
+      own.innerHTML = '<h4>Acquisition</h4><div class="st-empty">You own ' + pct.toFixed(1) + '%. ' +
+        (canAcq ? 'Buyout cost: <b>' + fmt$(isFinite(acqCost) ? acqCost : 0) + '</b> (premium ' + Math.round(((c.bidPremium || 1.15) - 1) * 100) + '%). A rival bidder may contest it.' : 'Reach 50%+ to acquire.') + '</div>' +
+        '<div class="st-row" style="margin-top:6px"><button class="mini-btn acquire" data-stk-acquire="1" ' + (canAcq ? '' : 'disabled') + '>🚩 ' + (canAcq ? 'Acquire for ' + fmtCompact(isFinite(acqCost) ? acqCost : 0) : 'Acquire (need 50%)') + '</button></div>';
+    }
+  }
+  const pctInp = $('stkPct');
+  if (pctInp && document.activeElement !== pctInp) pctInp.value = String(stkPctVal);
+  const pctSh = Math.min(Math.round(c.sharesOut * stkPctVal / 100), Math.max(0, c.sharesOut - c.sharesOwned));
+  const pctCost = pctSh * c.price * (1 + S.GLOBAL_TRADE_FEE);
+  const pctLabel = $('stkPctLabel');
+  if (pctLabel) pctLabel.textContent = stkPctVal + '% ≈ ' + pctSh.toLocaleString() + ' sh · ' + fmtCompact(pctCost);
+  drawStockChart(c);
+  modal.classList.remove('hidden');
+}
 export function renderAll() {
   renderHeader(); renderQuests(); renderBuild(); renderSelected(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList(); renderEventModal(); renderGlobalPage();
 }
@@ -281,9 +448,117 @@ export function initPanels() {
     const b = (ev.target as any).closest('[data-gstock]');
     if (!b || b.disabled) return;
     const id = b.dataset.gstock, act = b.dataset.gact, amt = parseFloat(b.dataset.amt || '0');
+    if (act === 'details') { G.openStockId = id; renderStockModal(); return; }
+    if (act === 'buypct') {
+      const pct = (G.globalBuyPct && G.globalBuyPct[id]) || 5;
+      const r = S.buyGlobalPercent(G.game, id, pct);
+      toast(r.ok ? (r.message || 'Bought!') : '⚠️ ' + (r.reason || 'Trade failed'), r.ok ? 'good' : 'bad');
+      renderAll(); return;
+    }
+    if (act === 'divest') {
+      const r = S.divestGlobalCompany(G.game, id, parseFloat(b.dataset.pct || '100'));
+      toast(r.ok ? (r.message || 'Divested') : '⚠️ ' + (r.reason || 'Could not sell'), r.ok ? 'good' : 'bad');
+      renderAll(); return;
+    }
     const res = act === 'acquire' ? S.acquireGlobalCompany(G.game, id) : S.tradeGlobalStock(G.game, id, amt, act);
     toast(res.ok ? (res.message || 'Done') : '⚠️ ' + (res.reason || 'Trade failed'), res.ok ? 'good' : 'bad');
-    if (res.ok) renderAll();
+    renderAll();
+  });
+  if (gg) gg.addEventListener('input', (ev: any) => {
+    const sl = (ev.target as any).closest && (ev.target as any).closest('[data-pct-slider]');
+    if (!sl) return;
+    const id = sl.dataset.pctSlider, pct = parseFloat(sl.value) || 0.5;
+    G.globalBuyPct[id] = pct;
+    const c = G.game.globalMarket.companies.find(v => v.id === id); if (!c) return;
+    const sh = Math.min(Math.round(c.sharesOut * pct / 100), Math.max(0, c.sharesOut - c.sharesOwned));
+    const cost = sh * c.price * (1 + S.GLOBAL_TRADE_FEE);
+    const lbl = document.querySelector('[data-pct-label="' + id + '"]');
+    if (lbl) lbl.textContent = pct + '% · ' + fmtCompact(sh) + ' sh · ' + fmtCompact(cost);
+    const btn = sl.parentElement && sl.parentElement.querySelector('[data-gact="buypct"]');
+    if (btn) btn.textContent = 'Buy ' + pct + '%';
+  });
+  const gs = $('gSearch');
+  if (gs) gs.addEventListener('input', () => { G.globalQuery = gs.value || ''; renderGlobalPage(); });
+  const gsec = $('gSector');
+  if (gsec) gsec.addEventListener('change', () => { G.globalSector = gsec.value; renderGlobalPage(); });
+  const gsrt = $('gSort');
+  if (gsrt) gsrt.addEventListener('change', () => { G.globalSort = gsrt.value; renderGlobalPage(); });
+  const mb = document.querySelector('.margin-box');
+  if (mb) mb.addEventListener('click', (ev: any) => {
+    const b = (ev.target as any).closest('[data-margin]');
+    if (!b) return;
+    const amt = parseFloat(b.dataset.amt || '0');
+    const res = b.dataset.margin === 'borrow' ? S.borrowMargin(G.game, amt) : S.repayMargin(G.game, amt);
+    toast(res.ok ? (res.message || 'Done') : '⚠️ ' + (res.reason || 'Trade failed'), res.ok ? 'good' : 'bad');
+    renderAll();
+  });
+  const stkModal = $('stockModal');
+  const closeStock = () => { G.openStockId = null; if (stkModal) stkModal.classList.add('hidden'); };
+  const stkClose = $('stkClose'); if (stkClose) stkClose.addEventListener('click', closeStock);
+  if (stkModal) stkModal.addEventListener('click', (ev: any) => { if (ev.target === stkModal) closeStock(); });
+  const getOpenCo = () => G.openStockId ? G.game.globalMarket.companies.find(v => v.id === G.openStockId) : null;
+  const runShareTrade = (fn: (c: any, shares: number) => any, pickMax?: boolean) => {
+    const c = getOpenCo(); if (!c) return;
+    const inp = $('stkShares');
+    let shares = parseInt(inp && inp.value, 10) || 0;
+    if (pickMax) {
+      const floatLeft = Math.max(0, c.sharesOut - c.sharesOwned);
+      shares = Math.min(Math.floor((G.game.cash || 0) / (Math.max(0.01, c.price) * (1 + S.GLOBAL_TRADE_FEE))), floatLeft);
+      if (inp) inp.value = String(shares);
+      if (shares < 1) { toast('⚠️ Not enough cash or float to buy.', 'bad'); return; }
+    }
+    if (shares < 1) { toast('⚠️ Enter a number of shares first.', 'bad'); return; }
+    const res = fn(c, shares);
+    toast(res.ok ? (res.message || 'Done') : '⚠️ ' + (res.reason || 'Trade failed'), res.ok ? 'good' : 'bad');
+    renderAll();
+  };
+  const bind = (elId: string, fn: () => void) => { const el = $(elId); if (el) el.addEventListener('click', fn); };
+  bind('stkBuy', () => runShareTrade((c, sh) => S.tradeGlobalShares(G.game, c.id, sh, 'buy')));
+  bind('stkBuyMax', () => runShareTrade((c, sh) => S.tradeGlobalShares(G.game, c.id, sh, 'buy'), true));
+  const stkPctEl = $('stkPct');
+  if (stkPctEl) stkPctEl.addEventListener('input', () => { stkPctVal = parseFloat(stkPctEl.value) || 0.5; renderStockModal(); });
+  bind('stkBuyPct', () => {
+    const c = getOpenCo(); if (!c) return;
+    const res = S.buyGlobalPercent(G.game, c.id, stkPctVal);
+    toast(res.ok ? (res.message || 'Bought!') : '⚠️ ' + (res.reason || 'Trade failed'), res.ok ? 'good' : 'bad');
+    renderAll();
+  });
+  bind('stkSell', () => runShareTrade((c, sh) => S.tradeGlobalShares(G.game, c.id, sh, 'sell')));
+  bind('stkShort', () => runShareTrade((c, sh) => S.shortGlobalShares(G.game, c.id, sh)));
+  bind('stkCover', () => runShareTrade((c, sh) => S.coverGlobalShares(G.game, c.id, sh)));
+  bind('stkPlaceOrder', () => {
+    const c = getOpenCo(); if (!c) return;
+    const side = ($('stkOrdSide') || {}).value || 'buy';
+    const type = ($('stkOrdType') || {}).value || 'limit';
+    const shares = parseInt(($('stkOrdShares') || {}).value, 10) || 0;
+    const trigger = parseFloat(($('stkOrdTrigger') || {}).value) || 0;
+    const res = S.placeGlobalOrder(G.game, c.id, side, type, shares, trigger);
+    toast(res.ok ? (res.message || 'Order placed') : '⚠️ ' + (res.reason || 'Order failed'), res.ok ? 'good' : 'bad');
+    renderAll();
+  });
+  const stkOrdersEl = $('stkOrders');
+  if (stkOrdersEl) stkOrdersEl.addEventListener('click', (ev: any) => {
+    const b = (ev.target as any).closest('[data-cancelorder]');
+    if (!b) return;
+    const res = S.cancelGlobalOrder(G.game, b.dataset.cancelorder);
+    toast(res.ok ? (res.message || 'Order cancelled') : '⚠️ ' + (res.reason || 'Could not cancel'), res.ok ? 'good' : 'bad');
+    renderAll();
+  });
+  const ownPanel = $('stkOwnPanel');
+  if (ownPanel) ownPanel.addEventListener('click', (ev: any) => {
+    const dv = (ev.target as any).closest('[data-stk-divest]');
+    if (dv && !dv.disabled) {
+      const c = getOpenCo(); if (!c) return;
+      const res = S.divestGlobalCompany(G.game, c.id, parseFloat(dv.dataset.stkDivest || '100'));
+      toast(res.ok ? (res.message || 'Divested') : '⚠️ ' + (res.reason || 'Could not sell'), res.ok ? 'good' : 'bad');
+      renderAll(); return;
+    }
+    const b = (ev.target as any).closest('[data-stk-acquire]');
+    if (!b || b.disabled) return;
+    const c = getOpenCo(); if (!c) return;
+    const res = S.acquireGlobalCompany(G.game, c.id);
+    toast(res.ok ? (res.message || 'Acquired!') : '⚠️ ' + (res.reason || 'Acquisition failed'), res.ok ? 'good' : 'bad');
+    renderAll();
   });
   const syncJumpOffset = () => {
     const bar = $('topbar'), nav = $('jumpNav');

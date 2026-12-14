@@ -154,6 +154,28 @@
       <div class="gp-stat"><label>Subsidiary income (total)</label><strong id="gpSub">$0</strong></div>
     </div>
   </div>
+  <div class="gp-tools">
+    <div class="gp-toolgroup">
+      <input id="gSearch" type="search" placeholder="🔎 Search name or ticker…" autocomplete="off">
+      <select id="gSector"><option value="All">All sectors</option></select>
+      <select id="gSort">
+        <option value="default">Sort: Default</option>
+        <option value="chg-desc">Day change ↓</option>
+        <option value="chg-asc">Day change ↑</option>
+        <option value="cap-desc">Market cap ↓</option>
+        <option value="pe-asc">P/E ↑ (cheap)</option>
+        <option value="yield-desc">Dividend yield ↓</option>
+        <option value="name">Name A–Z</option>
+      </select>
+    </div>
+    <div class="gp-toolgroup margin-box">
+      <span>🏦 Margin loan: <strong id="gpMargin">$0</strong></span>
+      <span class="muted">· available <strong id="gpMarginCap">$0</strong></span>
+      <button class="mini-btn" data-margin="borrow" data-amt="1000000">Borrow $1M</button>
+      <button class="mini-btn" data-margin="repay" data-amt="1000000">Repay $1M</button>
+      <span id="gpMarginWarn"></span>
+    </div>
+  </div>
   <div id="globalNews" class="gp-news"></div>
   <div id="globalGrid"></div>
   <p class="muted gp-foot">Tip: sector shocks hit whole industries — buy on dips after a sell-off, or take the long view with dividend payers. The game keeps running while you trade.</p>
@@ -186,12 +208,66 @@
     <h3>🌆 Bigger game</h3>
     <p>Unlock <strong>Portside</strong> ($1.5M, cheap imports) and <strong>Hillcrest</strong> ($3M, rich shoppers) from the city tabs. Own media (daily ad income + brand boost), rent out property, trade <strong>stocks</strong> — own 50%+ of a rival to launch a hostile takeover.</p>
     <h3>🌍 Global Markets</h3>
-    <p>Switch to the <strong>🌍 Global Markets</strong> tab (same viewport, separate page) to trade 35 overseas companies on the world exchange: live prices with sparklines, dividends, sector shocks, and <strong>acquisitions</strong> once you own 50%+ (subsidiaries pay daily profit).</p>
+    <p>Switch to the <strong>🌍 Global Markets</strong> tab (same viewport, separate page) to trade 35 overseas companies: P/E &amp; EPS, quarterly earnings, news &amp; rumors, sector shocks, 0.2% fees, <strong>Buy % sliders</strong>, limit/stop orders, <strong>short selling</strong>, <strong>margin</strong> (8%/yr, margin calls!), IPOs, bankruptcies and <strong>acquisitions</strong> at 50%+ — and sell subsidiaries again whenever you like.</p>
     <h3>⚡ Events &amp; rivals</h3>
     <p>Decision popups force trade-offs: <strong>insurance</strong> cover for fires/floods, <strong>strikes</strong>, <strong>recall scandals</strong>, celebrity <strong>endorsements</strong> and regulation shocks. Ignore one for 14 days and it auto-decides. Rivals retaliate when you eat their specialty market — watch the <strong>Richest Companies</strong> leaderboard in Rivals.</p>
     <h3>💾 Saving</h3>
     <p>Saved in your browser's local storage: periodic autosave (at most ~1/min) plus saves on F5/tab close, so reloading never loses progress. 💾 Save anytime, ↺ Reset for a new company.</p>
     <div class="modal-btns"><button id="btnHelpClose" class="btn gold">Close</button></div>
+  </div>
+</div>
+
+<div id="stockModal" class="hidden">
+  <div class="modal-box stock-box">
+    <div class="st-head">
+      <div class="st-title"><h2 id="stkName"></h2><p id="stkSub" class="muted"></p></div>
+      <div class="st-price"><strong id="stkPrice"></strong><span id="stkChg"></span></div>
+      <button id="stkClose" class="mini-btn">✕ Close</button>
+    </div>
+    <div class="st-body">
+      <div class="st-left">
+        <canvas id="stockChart" width="640" height="230"></canvas>
+        <div class="st-funds" id="stkFunds"></div>
+        <div class="st-pos" id="stkPos"></div>
+        <div class="st-news" id="stkNews"></div>
+      </div>
+      <div class="st-right">
+        <div class="st-panel">
+          <h4>Trade shares</h4>
+          <div class="st-row st-pctrow">
+            <span class="muted" style="font-size:11.5px;flex:0 0 auto">Buy % of company</span>
+            <input id="stkPct" type="range" min="0.5" max="100" step="0.5" value="5">
+            <span id="stkPctLabel" class="muted" style="font-size:11.5px;flex:0 0 auto;white-space:nowrap"></span>
+          </div>
+          <div class="st-row"><button class="mini-btn" id="stkBuyPct">Buy %</button></div>
+          <div class="st-row">
+            <input id="stkShares" type="number" min="1" step="1" placeholder="Shares">
+            <button class="mini-btn" id="stkBuy">Buy</button>
+            <button class="mini-btn" id="stkSell">Sell</button>
+          </div>
+          <div class="st-row">
+            <button class="mini-btn" id="stkShort">🐻 Short</button>
+            <button class="mini-btn" id="stkCover">Cover</button>
+            <button class="mini-btn" id="stkBuyMax">Buy max</button>
+          </div>
+          <p class="muted" id="stkTradeHint">0.2% commission per trade. Shorting borrows shares (max 50% of float).</p>
+        </div>
+        <div class="st-panel">
+          <h4>Limit / stop orders</h4>
+          <div class="st-row">
+            <select id="stkOrdSide"><option value="buy">Buy</option><option value="sell">Sell</option></select>
+            <select id="stkOrdType"><option value="limit">Limit</option><option value="stop">Stop</option></select>
+          </div>
+          <div class="st-row">
+            <input id="stkOrdShares" type="number" min="1" step="1" placeholder="Shares">
+            <input id="stkOrdTrigger" type="number" min="0.01" step="0.01" placeholder="Trigger $">
+          </div>
+          <div class="st-row"><button class="mini-btn" id="stkPlaceOrder">📋 Place order</button></div>
+          <div id="stkOrders"></div>
+        </div>
+        <div class="st-panel" id="stkOwnPanel"></div>
+      </div>
+    </div>
   </div>
 </div>
 
