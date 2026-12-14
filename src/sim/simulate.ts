@@ -352,12 +352,12 @@ export function simulateDay(s: GameState): void {
     });
   }
 
-  // ---- 7. Random events & decision deck ----
+  // ---- 7. Random events & decision deck (kept rare on purpose) ----
   if (s.day > 12 && !s.pendingEvent) {
     if (s.day === 45 && s.facilities.length > 0 && s.insuranceDaysLeft <= 0 && (s.lastInsuranceOfferDay || -9999) < 0) tryInsuranceOffer(s);
-    else if (Math.random() < 0.028) { if (!tryDecisionEvent(s)) triggerEvent(s); }
+    else if (Math.random() < 0.005) { if (!tryDecisionEvent(s)) triggerEvent(s); }
   }
-  if (s.day > 30 && !s.pendingEvent && s.facilities.length >= 2 && Math.random() < 0.005) triggerDisaster(s);
+  if (s.day > 30 && !s.pendingEvent && s.facilities.length >= 2 && Math.random() < 0.0012) triggerDisaster(s);
 
   // ---- 7b. Timed statuses (insurance, wage deal, strike, offline repairs) ----
   if (s.insuranceDaysLeft > 0) {
@@ -425,14 +425,17 @@ function triggerEvent(s: GameState): void {
 }
 
 // ---------- Decision events, insurance & disasters ----------
+const DECISION_COOLDOWN_DAYS = 540; // at most one decision popup every ~1.5 game years
 function schedulePendingEvent(s: GameState, ev: Omit<PendingEvent, 'expiresDay'>): void {
   s.pendingEvent = { ...ev, expiresDay: s.day + 14 };
+  s.lastDecisionDay = s.day;
   s.notices.push({ text: '❗ Decision needed: ' + ev.title + ' — choose in the popup.', kind: 'info' });
 }
 
 function tryInsuranceOffer(s: GameState): boolean {
   const facValue = s.facilities.reduce((a, f) => a + facilityValue(f), 0);
-  if (s.insuranceDaysLeft > 0 || facValue < 500000 || s.day - (s.lastInsuranceOfferDay || -9999) < 120) return false;
+  if (s.insuranceDaysLeft > 0 || facValue < 500000 || s.day - (s.lastInsuranceOfferDay || -9999) < 300) return false;
+  if (s.day - (s.lastDecisionDay || -9999) < DECISION_COOLDOWN_DAYS) return false;
   const premium = Math.max(100000, Math.round((facValue * 0.015) / 10000) * 10000);
   s.lastInsuranceOfferDay = s.day;
   schedulePendingEvent(s, {
@@ -448,6 +451,7 @@ function tryInsuranceOffer(s: GameState): boolean {
 }
 
 function tryDecisionEvent(s: GameState): boolean {
+  if (s.day - (s.lastDecisionDay || -9999) < DECISION_COOLDOWN_DAYS) return false; // still cooling down from the last decision
   if (tryInsuranceOffer(s)) return true;
   const finished = PRODUCTS.filter(p => p.tier === 'finished');
   const prodCount = s.facilities.filter(f => f.kind === 'factory' || f.kind === 'primary').length;

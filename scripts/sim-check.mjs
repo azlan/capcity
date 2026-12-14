@@ -451,7 +451,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
 {
   const s = S.createState(); s.cash = 200000000;
   const gm = s.globalMarket;
-  assert(gm && gm.companies.length === 33, '33 overseas companies: ' + (gm && gm.companies.length));
+  assert(gm && gm.companies.length === 35, '35 overseas companies: ' + (gm && gm.companies.length));
   const c0 = gm.companies.find(c => c.id === 'g_andes');
   const p0 = c0.price;
   for (let i = 0; i < 10; i++) S.simulateDay(s);
@@ -494,7 +494,7 @@ const finite = (v, msg) => assert(Number.isFinite(v), msg + ' not finite: ' + v)
   S.triggerMarketShock(s);
   assert(s.notices.length > notices0, 'sector shock notice posted');
   const old = JSON.parse(JSON.stringify(nwS)); delete old.globalMarket; S.ensurePhase2State(old);
-  assert(old.globalMarket && old.globalMarket.companies.length === 33, 'migration creates market');
+  assert(old.globalMarket && old.globalMarket.companies.length === 35, 'migration creates market');
   console.log('23 global stock market OK');
 }
 

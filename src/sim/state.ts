@@ -52,6 +52,8 @@ export interface GameState {
   milestonesDone: Record<string, boolean>; gameOver: boolean; won: boolean; _factorySeq?: number;
   pendingEvent: PendingEvent | null; insuranceDaysLeft: number; lastInsuranceOfferDay: number;
   wageBoostDays: number; strikeDaysLeft: number;
+  winModalShown?: boolean; bankruptModalShown?: boolean;
+  lastDecisionDay?: number;
 }
 let uid = 1;
 const GLOBAL_DEFS = [
@@ -88,6 +90,8 @@ const GLOBAL_DEFS = [
   { id: 'g_orion', name: 'Orion Telecom', ticker: 'ORN', emoji: '📡', sector: 'Telecom', country: 'France', sharesOut: 140000, price: 110, volatility: 0.022, dividendYield: 0.032, baseProfit: 11000 },
   { id: 'g_andespower', name: 'Andes Power', ticker: 'ANP', emoji: '🔌', sector: 'Utilities', country: 'Chile', sharesOut: 60000, price: 75, volatility: 0.018, dividendYield: 0.040, baseProfit: 4400 },
   { id: 'g_rhinewater', name: 'Rhine Water', ticker: 'RHW', emoji: '💧', sector: 'Utilities', country: 'Germany', sharesOut: 80000, price: 150, volatility: 0.016, dividendYield: 0.034, baseProfit: 7000 },
+  { id: 'g_quantum', name: 'Quantum Dynamics', ticker: 'QDM', emoji: '🔬', sector: 'Technology', country: 'Canada', sharesOut: 90000, price: 200, volatility: 0.040, dividendYield: 0.006, baseProfit: 8000 },
+  { id: 'g_sahara', name: 'Sahara Solar', ticker: 'SHS', emoji: '🌞', sector: 'Energy', country: 'Morocco', sharesOut: 70000, price: 115, volatility: 0.034, dividendYield: 0.012, baseProfit: 5600 },
 ];
 export function createGlobalMarket(): GlobalMarket {
   const companies: GlobalCompany[] = GLOBAL_DEFS.map((c, i) => {
@@ -147,6 +151,7 @@ export function createState(): GameState {
     _factorySeq: uid,
     neutrals: [], ownedLand: [],
     pendingEvent: null, insuranceDaysLeft: 0, lastInsuranceOfferDay: -9999, wageBoostDays: 0, strikeDaysLeft: 0,
+    winModalShown: false, bankruptModalShown: false, lastDecisionDay: -9999,
   };
   seedNeutrals(state, 0);
   seedPlayerStartPlot(state);
@@ -417,6 +422,9 @@ export function ensurePhase2State(s: GameState): GameState {
   if (typeof s.lastInsuranceOfferDay !== 'number') s.lastInsuranceOfferDay = -9999;
   if (typeof s.wageBoostDays !== 'number' || !isFinite(s.wageBoostDays)) s.wageBoostDays = 0;
   if (typeof s.strikeDaysLeft !== 'number' || !isFinite(s.strikeDaysLeft)) s.strikeDaysLeft = 0;
+  if (typeof s.winModalShown !== 'boolean') s.winModalShown = false;
+  if (typeof s.bankruptModalShown !== 'boolean') s.bankruptModalShown = false;
+  if (typeof s.lastDecisionDay !== 'number' || !isFinite(s.lastDecisionDay)) s.lastDecisionDay = -9999;
   if (s.pendingEvent && (!Array.isArray(s.pendingEvent.options) || !s.pendingEvent.options.length)) s.pendingEvent = null;
   if (!s.ownedLand) s.ownedLand = s.facilities.map(f => ({ cityId: f.cityId || 0, x: f.x, y: f.y, price: f.landPaid || 0 }));
   if (!s.globalMarket || !Array.isArray(s.globalMarket.companies) || !s.globalMarket.companies.length) s.globalMarket = createGlobalMarket();

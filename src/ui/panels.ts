@@ -129,9 +129,9 @@ export function renderCityTabs() {
     const unlocked = i < (G.game.citiesUnlocked || 1);
     const count = G.game.facilities.filter(f => (f.cityId || 0) === i).length;
     const rcount = G.game.rivals.reduce((a, r) => a + (r.facilities || []).filter(f => (f.cityId || 0) === i).length, 0);
-    if (unlocked) return '<button class="citytab' + (i === G.currentCity ? ' active' : '') + '" data-city="' + i + '">' + c.emoji + ' ' + c.name + ' · ' + count + '🏢' + (rcount ? ' · ' + rcount + '🦖' : '') + '</button>';
-    return '<button class="citytab locked" data-city="' + i + '" data-locked="1">🔒 ' + c.emoji + ' ' + c.name + ' · ' + fmt$(c.unlockCost) + '</button>';
-  }).join('') + '<span class="muted" style="align-self:center">' + S.CITIES[G.currentCity].blurb + '</span>';
+    if (unlocked) return '<button class="citytab' + (i === G.currentCity ? ' active' : '') + '" data-city="' + i + '" title="' + c.blurb + '">' + c.emoji + ' ' + c.name + ' · ' + count + '🏢' + (rcount ? ' · ' + rcount + '🦖' : '') + '</button>';
+    return '<button class="citytab locked" data-city="' + i + '" data-locked="1" title="' + c.blurb + '">🔒 ' + c.emoji + ' ' + c.name + ' · ' + fmt$(c.unlockCost) + '</button>';
+  }).join('');
 }
 
 function changeTag(price, prev) {

@@ -116,7 +116,7 @@ Rivals now retaliate directly when you take ≥18% of their specialty product (p
 
 Switch to **🌍 Global Markets** (tab under the top bar) for the overseas stock exchange:
 
-- **33 foreign companies** across 10 sectors — Technology, Automotive, Materials, Energy, Finance, Healthcare, Logistics, Consumer, Telecom and Utilities — from Japan, USA, Germany, UK, Norway, Chile, Singapore and more.
+- **35 foreign companies** across 10 sectors — Technology, Automotive, Materials, Energy, Finance, Healthcare, Logistics, Consumer, Telecom and Utilities — from Japan, USA, Germany, UK, Norway, Chile, Singapore and more.
 - Prices move **every game day** with volatility, momentum, mean reversion, a world index, and occasional **sector shocks** (whole industries rally or sell off after global news).
 - **Market News & Rumors feed** on the page: company headlines (earnings beats/misses, contract wins, probes, downgrades…) move that stock, and **rumors** push a stock modestly until they resolve 2–4 days later as ✅ **confirmed** (bigger move) or ❌ **denied** (price snaps back). The latest headline also shows on the company's card.
 - Buy/sell in $250K / $1M / all blocks; holdings show ownership %, current value and unrealised P&L; **dividends** pay monthly (1.2–4% annual yields).

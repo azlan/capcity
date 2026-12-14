@@ -36,7 +36,13 @@
 
 <main id="cityPage">
   <section id="stage">
-    <div id="cityTabs"></div>
+    <div id="cityRow">
+      <div id="cityTabs"></div>
+      <nav class="viewBar" aria-label="Game views">
+        <button class="viewtab active" data-page="city">🏙️ City</button>
+        <button class="viewtab" data-page="global">🌍 Global Markets</button>
+      </nav>
+    </div>
     <div id="mapWrap">
       <canvas id="map" width="960" height="720" aria-label="City map"></canvas>
       <div id="zoomCtl">
@@ -128,12 +134,13 @@
   </aside>
 </main>
 
-<nav id="viewBar" aria-label="Game views">
-  <button id="btnViewCity" class="viewtab active">🏙️ City</button>
-  <button id="btnViewGlobal" class="viewtab">🌍 Global Markets</button>
-</nav>
-
 <section id="globalPage" class="hidden">
+  <div class="gp-topbar">
+    <nav class="viewBar" aria-label="Game views">
+      <button class="viewtab" data-page="city">🏙️ City</button>
+      <button class="viewtab active" data-page="global">🌍 Global Markets</button>
+    </nav>
+  </div>
   <div class="gp-head">
     <div class="gp-title">
       <h1>🌍 Global Stock Exchange</h1>
@@ -179,7 +186,7 @@
     <h3>🌆 Bigger game</h3>
     <p>Unlock <strong>Portside</strong> ($1.5M, cheap imports) and <strong>Hillcrest</strong> ($3M, rich shoppers) from the city tabs. Own media (daily ad income + brand boost), rent out property, trade <strong>stocks</strong> — own 50%+ of a rival to launch a hostile takeover.</p>
     <h3>🌍 Global Markets</h3>
-    <p>Switch to the <strong>🌍 Global Markets</strong> tab (same viewport, separate page) to trade 33 overseas companies on the world exchange: live prices with sparklines, dividends, sector shocks, and <strong>acquisitions</strong> once you own 50%+ (subsidiaries pay daily profit).</p>
+    <p>Switch to the <strong>🌍 Global Markets</strong> tab (same viewport, separate page) to trade 35 overseas companies on the world exchange: live prices with sparklines, dividends, sector shocks, and <strong>acquisitions</strong> once you own 50%+ (subsidiaries pay daily profit).</p>
     <h3>⚡ Events &amp; rivals</h3>
     <p>Decision popups force trade-offs: <strong>insurance</strong> cover for fires/floods, <strong>strikes</strong>, <strong>recall scandals</strong>, celebrity <strong>endorsements</strong> and regulation shocks. Ignore one for 14 days and it auto-decides. Rivals retaliate when you eat their specialty market — watch the <strong>Richest Companies</strong> leaderboard in Rivals.</p>
     <h3>💾 Saving</h3>

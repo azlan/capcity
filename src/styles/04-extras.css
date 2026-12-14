@@ -1,9 +1,11 @@
 /* City tabs, stocks, mini buttons (Phase 2) */
-#cityTabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+#cityRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; margin-bottom: 10px; }
+#cityTabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1 1 auto; min-width: 0; }
 .citytab {
-  border: 1.5px solid #d9e1ee; background: #fff; border-radius: 999px; padding: 7px 14px;
-  font-size: 13px; font-weight: 800; cursor: pointer; color: var(--ink); font-family: inherit;
+  border: 1.5px solid #d9e1ee; background: #fff; border-radius: 999px; padding: 5px 11px;
+  font-size: 12px; font-weight: 800; cursor: pointer; color: var(--ink); font-family: inherit;
   box-shadow: var(--shadow-sm); transition: transform .1s, border-color .15s, background .15s;
+  white-space: nowrap;
 }
 .citytab:hover { border-color: var(--gold); transform: translateY(-1px); }
 .citytab.active { background: linear-gradient(180deg, var(--navy2), var(--navy)); color: #fff; border-color: var(--navy); }
@@ -31,11 +33,12 @@
 .upgradeallbtn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ---------- View switcher & Global Markets page ---------- */
-#viewBar { display: flex; gap: 6px; max-width: 1900px; margin: 12px auto 0; padding: 0 16px; }
+.viewBar { display: flex; gap: 6px; flex: 0 0 auto; align-items: center; }
+.gp-topbar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
 .viewtab {
   border: 1.5px solid #d9e1ee; background: #fff; color: var(--ink); font-family: inherit;
-  font-size: 13px; font-weight: 800; padding: 8px 16px; border-radius: 999px; cursor: pointer;
-  box-shadow: var(--shadow-sm); transition: all .15s;
+  font-size: 12px; font-weight: 800; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  box-shadow: var(--shadow-sm); transition: all .15s; white-space: nowrap;
 }
 .viewtab:hover { border-color: var(--gold); transform: translateY(-1px); }
 .viewtab.active { background: linear-gradient(180deg, var(--navy2), var(--navy)); color: #fff; border-color: var(--navy); }

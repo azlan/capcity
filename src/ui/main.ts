@@ -65,12 +65,10 @@ function setPage(page: 'city' | 'global'): void {
   G.page = page;
   $('cityPage').classList.toggle('hidden', page !== 'city');
   $('globalPage').classList.toggle('hidden', page !== 'global');
-  $('btnViewCity').classList.toggle('active', page === 'city');
-  $('btnViewGlobal').classList.toggle('active', page === 'global');
+  document.querySelectorAll('.viewtab').forEach((b: any) => b.classList.toggle('active', b.dataset.page === page));
   renderAll();
 }
-$('btnViewCity').addEventListener('click', () => setPage('city'));
-$('btnViewGlobal').addEventListener('click', () => setPage('global'));
+document.querySelectorAll('.viewtab').forEach((b: any) => b.addEventListener('click', () => setPage(b.dataset.page)));
 $('btnRepay').addEventListener('click', () => {
   if (S.repayLoan(G.game)) toast('🏦 Loan repaid. Interest saved!', 'good');
   renderAll();
@@ -142,14 +140,18 @@ function tick() {
   renderHeader(); renderQuests(); renderMarket(); renderRivals(); renderStocks(); renderCityTabs(); renderBuildingsList(); renderEventModal(); renderGlobalPage();
   if (!dragging) renderSelected(); else renderBuild();
   if (G.game.day % 10 === 0 && Date.now() - lastSaveAtMs >= 60000) saveGame(false); // autosave at most 1x/min real time (crash cover); F5/manual saves are immediate
-  if (!G.endShown && G.game.won) {
+  if (!G.endShown && G.game.won && !G.game.winModalShown) {
     G.endShown = true;
+    G.game.winModalShown = true; // show once per save — never nag on reload
     showEnd('🏆 You are a Tycoon!', 'Net worth $250M reached on Day ' + G.game.day + ' (' + S.monthName(G.game.day) + '). ' +
       'Lifetime sales ' + fmt$(G.game.stats.totalSales) + ' · best day profit ' + fmt$(G.game.stats.bestDayProfit) + '. Keep playing in sandbox mode, or start a faster run and beat your day count!');
+    saveGame(false);
   }
-  if (!G.endShown && G.game.gameOver) {
+  if (!G.endShown && G.game.gameOver && !G.game.bankruptModalShown) {
     G.endShown = true;
+    G.game.bankruptModalShown = true;
     showEnd('💸 Bankrupt', 'The creditors shut you down on Day ' + G.game.day + '. Final net worth ' + fmt$(S.netWorth(G.game)) + ', lifetime sales ' + fmt$(G.game.stats.totalSales) + '. Tip: integrate early, advertise, and never let cash go far below zero — loans are for expanding winners, not rescuing losers.');
+    saveGame(false);
   }
 }
 let loopErrorShown = false;
@@ -179,9 +181,14 @@ if (G.game.facilities.length === 0 && G.game.day === 1) {
 }
 renderAll();
 draw(performance.now()); // paint immediately (also helps headless screenshots)
-if (G.game.gameOver && !G.endShown) { // loaded a bankrupt save: explain instead of a silent frozen board
+// End-of-game popups show once per save. Legacy saves that already reached an ending are marked
+// as seen silently so the modal does not reappear on every reload.
+if (G.game.won && !G.game.winModalShown) { G.game.winModalShown = true; saveGame(false); }
+if (G.game.gameOver && !G.game.bankruptModalShown) { // explain a loaded bankrupt save once
+  G.game.bankruptModalShown = true;
   G.endShown = true;
   showEnd('💸 Bankrupt', 'This saved company went bankrupt on Day ' + G.game.day + '. Final net worth ' + fmt$(S.netWorth(G.game)) + '. Click Keep playing for a bailout back to $0 cash, or start over with New game.');
+  saveGame(false);
 }
 requestAnimationFrame(loop);
 setTimeout(() => toast('👋 Tip: hit ⚡ Quick-start to build a whole Bread chain instantly, then experiment!', null), 600);
