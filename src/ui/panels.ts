@@ -46,6 +46,7 @@ export function renderBuildingsList() {
   if (countEl) countEl.textContent = facs.length ? '(' + facs.length + ')' : '';
   if (!facs.length) { list.innerHTML = '<p class="muted">No buildings yet — pick a card in Build below.</p>'; return; }
   let h = '', lastCity = -1;
+  const upgradeTotal = Object.values(S.UPGRADES).reduce((a: number, u: any) => a + u.max, 0);
   facs.forEach(f => {
     const cid = f.cityId || 0;
     if (cid !== lastCity) {
@@ -57,7 +58,7 @@ export function renderBuildingsList() {
     const emoji = (S.ALL_BUILD.find(o => o.type === f.type && o.product === f.productId) || {}).emoji || '🏢';
     const sel = f.id === G.selectedFacilityId ? ' sel' : '';
     h += '<div class="brow' + sel + '"><span class="bname">' + emoji + ' ' + f.type + (prod ? ' · ' + prod.name : '') + '</span>' +
-      '<span class="bmeta">' + S.districtAt(f.x, f.y, cid) + '</span>' +
+      '<span class="bmeta" title="Upgrade points invested / total possible">' + S.districtAt(f.x, f.y, cid) + ' · ⬆ ' + Object.keys(S.UPGRADES).reduce((a: number, k: string) => a + (f.up[k] || 0), 0) + '/' + upgradeTotal + '</span>' +
       '<button class="mini-btn" data-goto="' + f.id + '">🎯 Go</button></div>';
   });
   list.innerHTML = h;
